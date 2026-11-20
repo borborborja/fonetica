@@ -1,0 +1,34 @@
+# Only application code is permitted in the Docker build context.
+**
+!Dockerfile
+!.dockerignore
+!container-entrypoint.sh
+!requirements.lock
+!requirements-server.txt
+!*.py
+!*.js
+!index.html
+!login.html
+!style.css
+!LLEGEIX-ME.md
+!DESPLEGAMENT.md
+# Never include credentials, recordings, model weights or previous sessions.
+.env
+.env.*
+resultats/
+models/
+work/
+__pycache__/
+*.pyc
+*.wav
+*.mp3
+*.m4a
+*.opus
+*.ogg
+*.aiff
+*.jpg
+*.png
+
+!README.md
+!LICENSE
+!THIRD_PARTY_NOTICES.md

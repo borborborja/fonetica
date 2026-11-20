@@ -1,0 +1,185 @@
+name: Docker CI and public release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  IMAGE: ghcr.io/borborborja/fonetica
+  TEST_IMAGE: fonetica-ci:test
+
+jobs:
+  build-test:
+    name: Build and test Linux amd64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Check out source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Recover space on the hosted runner
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          docker system prune --force
+          df -h /
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+      - name: Build the CPU image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.TEST_IMAGE }}
+          labels: |
+            org.opencontainers.image.title=Fonètica
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ github.ref_name }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: false
+
+      - name: Run all unit tests inside the image
+        run: |
+          docker run --rm --entrypoint python \
+            --volume "$PWD/ci:/ci:ro" \
+            "$TEST_IMAGE" /ci/test_container.py
+
+      - name: Check real HTTP, persistence and the startup guard
+        run: |
+          docker run --rm --entrypoint python \
+            --volume "$PWD/ci:/ci:ro" \
+            "$TEST_IMAGE" /ci/smoke_container.py
+
+      - name: Validate both deployment profiles
+        run: |
+          cp .env.example .env
+          COMPOSE_PROFILES=temporal docker compose config --quiet
+          COMPOSE_PROFILES=persistent docker compose config --quiet
+          rm .env
+
+      - name: Export the exact tested image
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          docker save "$TEST_IMAGE" | zstd -T0 -3 -o /tmp/fonetica-image.tar.zst
+
+      - name: Transfer the tested release image
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: tested-linux-amd64-image
+          path: /tmp/fonetica-image.tar.zst
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish GHCR and GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    steps:
+      - name: Check out the tested release
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Download the tested image
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: tested-linux-amd64-image
+          path: /tmp/fonetica-tested-image
+
+      - name: Load the tested image
+        run: |
+          zstd --decompress --stdout /tmp/fonetica-tested-image/fonetica-image.tar.zst | docker load
+
+      - name: Sign in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish versioned and latest tags
+        run: |
+          VERSION="$GITHUB_REF_NAME"
+          VERSION_WITHOUT_V="${VERSION#v}"
+          docker tag "$TEST_IMAGE" "$IMAGE:$VERSION"
+          docker tag "$TEST_IMAGE" "$IMAGE:$VERSION_WITHOUT_V"
+          docker tag "$TEST_IMAGE" "$IMAGE:latest"
+          docker push "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION_WITHOUT_V"
+          docker push "$IMAGE:latest"
+
+      - name: Prepare public release assets
+        run: |
+          mkdir -p dist
+          DIGEST="$(docker image inspect "$IMAGE:$GITHUB_REF_NAME" --format '{{index .RepoDigests 0}}')"
+          [[ "$DIGEST" == "$IMAGE@sha256:"* ]]
+          printf '%s\n' "$DIGEST" > dist/IMAGE-DIGEST.txt
+          printf 'Platform: linux/amd64\nVersion: %s\nCommit: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" >> dist/IMAGE-DIGEST.txt
+          git archive --format=zip --prefix=fonetica/ --output="dist/fonetica-$GITHUB_REF_NAME.zip" HEAD
+          cp compose.yaml .env.example DESPLEGAMENT.md dist/
+          for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
+            if [ -f "$FILE" ]; then cp "$FILE" dist/; fi
+          done
+          (
+            cd dist
+            sha256sum compose.yaml .env.example DESPLEGAMENT.md IMAGE-DIGEST.txt "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
+          )
+          cat > dist/RELEASE_NOTES.md <<EOF
+          Fonètica $GITHUB_REF_NAME: revisió de parla en català i castellà amb AFI original, tres perfils fonètics i escriptura assistida.
+
+          Imatge pública per a Linux amd64 (CPU):
+
+          \`\`\`sh
+          docker pull $IMAGE:$GITHUB_REF_NAME
+          \`\`\`
+
+          Digest verificable: \`$DIGEST\`.
+
+          La imatge s'ha construït i provat a GitHub Actions. Les proves no executen inferència completa ni fan peticions reals a OpenAI. Els pesos de PhoneticXeus i Whisper es descarreguen al primer inici, fora de la imatge.
+
+          El mode per defecte és temporal i sense inici de sessió. El mode persistent necessita credencials. Whisper pot ser local o en línia amb una clau definida al servidor.
+
+          Consulta DESPLEGAMENT.md per a la conservació de dades, la configuració i les llicències dels models. PhoneticXeus manté la seva llicència CC BY-NC-SA 4.0; els seus pesos no es redistribueixen en aquesta release.
+          EOF
+
+      - name: Create or update the public release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ASSETS=(dist/compose.yaml dist/.env.example dist/DESPLEGAMENT.md dist/IMAGE-DIGEST.txt dist/SHA256SUMS "dist/fonetica-$GITHUB_REF_NAME.zip")
+          for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
+            if [ -f "dist/$FILE" ]; then ASSETS+=("dist/$FILE"); fi
+          done
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
+            gh release edit "$GITHUB_REF_NAME" --title "Fonètica $GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md --draft=false --latest
+          else
+            gh release create "$GITHUB_REF_NAME" "${ASSETS[@]}" --verify-tag --title "Fonètica $GITHUB_REF_NAME" --notes-file dist/RELEASE_NOTES.md --latest
+          fi

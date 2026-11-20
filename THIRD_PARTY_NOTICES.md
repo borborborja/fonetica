@@ -1,0 +1,33 @@
+# Third-party software and models
+
+The MIT licence in this repository covers this application's original code. It does not relicense third-party software, model weights or downloaded model code. A container image is an aggregation of components with their own licences.
+
+## PhoneticXeus
+
+- Publisher: ChangeLing Lab.
+- Model: <https://huggingface.co/changelinglab/PhoneticXeus>.
+- Pinned revision: `ed64f14aeb0e903a80a825cf67a079aa8f93d3ac`.
+- Declared model licence: **Creative Commons Attribution–NonCommercial–ShareAlike 4.0**: <https://creativecommons.org/licenses/by-nc-sa/4.0/>.
+
+Model weights and the inference implementation are downloaded from the pinned upstream repository at setup time, rather than bundled in this application's source release or container image. Upstream notices remain in the model cache. This application's MIT licence does not remove the model's noncommercial restriction. Obtain the relevant permission from the authors before commercial use.
+
+The optional legacy Allosaurus model is not downloaded by default. Its source and model notices apply separately if enabled: <https://github.com/xinjli/allosaurus>.
+
+## Other major components
+
+| Component | Upstream |
+|---|---|
+| Whisper, MIT | <https://github.com/openai/whisper> |
+| PyTorch and torchaudio | <https://github.com/pytorch/pytorch>, <https://github.com/pytorch/audio> |
+| Transformers | <https://github.com/huggingface/transformers> |
+| eSpeak NG, GPL | <https://github.com/espeak-ng/espeak-ng> |
+| Phonemizer | <https://github.com/bootphon/phonemizer> |
+| FFmpeg, LGPL/GPL depending on build | <https://ffmpeg.org/legal.html> |
+| Python | <https://docs.python.org/3/license.html> |
+| Flask and Waitress | <https://github.com/pallets/flask>, <https://github.com/Pylons/waitress> |
+
+Dependency versions are listed in `requirements.lock` and `requirements-server.txt`. Their installed package metadata contains the corresponding notices. Debian system-package notices are available inside the image under `/usr/share/doc`; Debian package sources are available through the corresponding Debian source repositories, including <https://sources.debian.org/>. Consult each component's terms when redistributing modified builds.
+
+## Online transcription
+
+The optional online mode calls the OpenAI API using a server-held API key. OpenAI service terms and data policies apply independently of the licences above. No API key is provided with this project.
