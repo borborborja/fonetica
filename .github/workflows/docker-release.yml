@@ -143,13 +143,14 @@ jobs:
           printf '%s\n' "$DIGEST" > dist/IMAGE-DIGEST.txt
           printf 'Platform: linux/amd64\nVersion: %s\nCommit: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" >> dist/IMAGE-DIGEST.txt
           git archive --format=zip --prefix=fonetica/ --output="dist/fonetica-$GITHUB_REF_NAME.zip" HEAD
-          cp compose.yaml .env.example DESPLEGAMENT.md dist/
+          cp compose.yaml DESPLEGAMENT.md dist/
+          cp .env.example dist/env.example
           for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
             if [ -f "$FILE" ]; then cp "$FILE" dist/; fi
           done
           (
             cd dist
-            sha256sum compose.yaml .env.example DESPLEGAMENT.md IMAGE-DIGEST.txt "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
+            sha256sum compose.yaml env.example DESPLEGAMENT.md IMAGE-DIGEST.txt "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
           )
           cat > dist/RELEASE_NOTES.md <<EOF
           Fonètica $GITHUB_REF_NAME: revisió de parla en català i castellà amb AFI original, tres perfils fonètics i escriptura assistida.
@@ -173,7 +174,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ASSETS=(dist/compose.yaml dist/.env.example dist/DESPLEGAMENT.md dist/IMAGE-DIGEST.txt dist/SHA256SUMS "dist/fonetica-$GITHUB_REF_NAME.zip")
+          ASSETS=(dist/compose.yaml dist/env.example dist/DESPLEGAMENT.md dist/IMAGE-DIGEST.txt dist/SHA256SUMS "dist/fonetica-$GITHUB_REF_NAME.zip")
           for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
             if [ -f "dist/$FILE" ]; then ASSETS+=("dist/$FILE"); fi
           done
