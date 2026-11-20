@@ -94,6 +94,10 @@ El servidor refusa iniciar el mode persistent amb credencials buides o claus de 
 
 Activa només un perfil: `temporal` o `persistent`. Canviar a temporal no esborra una carpeta persistent ni les còpies de seguretat creades anteriorment.
 
+## Model de Whisper local
+
+El model local es pot triar al `.env`, per exemple `WHISPER_MODEL=small` o `WHISPER_MODEL=large-v3-turbo`. S’aplica a la descàrrega, la comprovació de disponibilitat i la inferència; no cal substituir `settings.py`. Els models més grans necessiten més memòria i temps de processament. Recrea el contenidor després de canviar-lo.
+
 ## Whisper en línia
 
 ```dotenv

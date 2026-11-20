@@ -24,7 +24,7 @@ from pathlib import Path
 from flask import Flask, Response, request, session, g, current_app, redirect, render_template_string, send_file
 
 from compare import create_job, run_job, load, save,record_lock
-from settings import ROOT, RESULTS, MODELS, MAX_UPLOAD_BYTES, SOURCES, APP_MODE, DATA
+from settings import ROOT, RESULTS, MODELS, MAX_UPLOAD_BYTES, SOURCES, APP_MODE, DATA, WHISPER_MODEL
 from orthography import build_reading
 from audio_tools import probe, peaks
 from sensitivity import summary as sensitivity_summary,load_data,PROFILES
@@ -46,7 +46,18 @@ def stt_ready():
             return True
         except OnlineWhisperError:
             return False
-    return (MODELS / 'whisper' / 'small.pt').exists()
+    return (MODELS / 'whisper' / (WHISPER_MODEL+'.pt')).exists()
+
+
+def processing_readiness():
+    missing=[]
+    if not (MODELS/'phoneticxeus'/'model.safetensors').exists():missing.append('PhoneticXeus')
+    if whisper_provider()=='local' and not stt_ready():missing.append('Whisper local ('+WHISPER_MODEL+')')
+    if missing:
+        return {'ready':False,'missing_models':missing,'ready_reason':'Falten models al servidor: '+', '.join(missing)+'. Cal acabar de preparar-los abans de processar.'}
+    if not stt_ready():
+        return {'ready':False,'missing_models':[],'ready_reason':'Cal revisar la configuració del STT en línia al servidor.'}
+    return {'ready':True,'missing_models':[],'ready_reason':''}
 
 
 def store():
@@ -144,11 +155,10 @@ class Handler:
         try:
             if path == '/':
                 return self.reply((ROOT / 'index.html').read_bytes(), 'text/html; charset=utf-8')
-            if path in ['/app.js', '/style.css', '/reading.js', '/waveform.js','/sensitivity.js']:
+            if path in ['/app.js', '/app-state.js', '/style.css', '/reading.js', '/waveform.js','/sensitivity.js']:
                 return self.reply((ROOT / path[1:]).read_bytes(), 'application/javascript; charset=utf-8' if path.endswith('.js') else 'text/css; charset=utf-8')
             if path == '/api/status':
-                ready = stt_ready() and (MODELS / 'phoneticxeus' / 'model.safetensors').exists()
-                return self.reply({'service': 'prova-fonetica', 'version': 5, 'ready': ready, 'max_upload_bytes':MAX_UPLOAD_BYTES,'storage_mode':store().mode,'expires_after_seconds':store().ttl if store().mode=='ephemeral' else None,'whisper_provider':whisper_provider()})
+                return self.reply({'service': 'prova-fonetica', 'version': 5, 'app_version':'1.0.1',**processing_readiness(), 'max_upload_bytes':MAX_UPLOAD_BYTES,'storage_mode':store().mode,'expires_after_seconds':store().ttl if store().mode=='ephemeral' else None,'whisper_provider':whisper_provider()})
             source_match=re.fullmatch(r'/api/sources/([a-f0-9]{32})(?:/(audio|waveform))?',path)
             if source_match:
                 folder,record=self.source(source_match[1])
@@ -299,8 +309,9 @@ class Handler:
                 source=self.register_source(folder/'compartit.wav',record['name'])
                 return self.reply(source,status=201)
             if path == '/api/jobs':
-                if not stt_ready() or not (MODELS/'phoneticxeus'/'model.safetensors').exists():
-                    return self.fail('Primer cal acabar la instal·lació dels models.')
+                readiness=processing_readiness()
+                if not readiness['ready']:
+                    return self.fail(readiness['ready_reason'],503)
                 if POOL._work_queue.qsize() >= 4:
                     return self.fail('Ja hi ha diverses proves en espera. Espera que acabin.', 429)
                 language = data.get('language', 'ca')

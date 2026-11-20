@@ -31,6 +31,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check browser state and file-size regressions
+        run: node --test test_app_state.cjs
+
       - name: Recover space on the hosted runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
