@@ -29,7 +29,7 @@ L’ordre genera fitxers en un directori temporal, mesura quatre peticions curte
 
 ## Proves automatitzades
 
-La versió 1.1.0 té 82 proves Python i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització.
+La versió 1.1.0 té 86 proves Python i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització. També es comprova el límit de memòria de lectura de les ones, l’aturada d’un descodificador bloquejat i la separació entre la memòria cau de la interfície i les dades privades.
 
 Per executar les proves sobre la imatge des de l’arrel del repositori, fes servir aquestes ordres.
 
@@ -62,6 +62,6 @@ El navegador simula la pèrdua de la confirmació d’una tasca, d’una consult
 - Chromium, Firefox i WebKit han completat el recorregut. S’han comprovat les amplades de 320 a 1920 píxels i s’han executat comprovacions automatitzades d’accessibilitat amb axe en la pantalla principal, el processament, els resultats i els diàlegs.
 - Un desplegament persistent amb descàrregues desactivades ha reutilitzat el fitxer `.pt` anterior. Després de reiniciar-lo, altres navegadors autenticats han recuperat les correccions i les frases revisades.
 - Amb 4 CPU i 5 GiB s’han completat les dues mostres d’inferència amb els models en sèrie. En una prova de cua amb dues sessions i 8 GiB s’ha cancel·lat una tasca en espera i una altra durant la inferència. La sessió següent ha acabat correctament.
-- Una mostra sintètica repetida de 100 segons s’ha completat en 56,6 segons amb 4 CPU i 8 GiB, cinc blocs contigus i 986 emissions de PhoneticXeus.
+- Dues passades amb una mostra sintètica de 100 segons, 4 CPU i 8 GiB s’han completat en 56,61 i 75,72 segons. Les dues han generat cinc blocs contigus, 248 paraules i 986 emissions de PhoneticXeus.
 
 Les proves comproven el funcionament del programari. No mesuren la precisió en parla espontània, l’adequació dialectal, la sensibilitat clínica o la preservació d’errors infantils. La prova del servei de pagament queda fora de la validació amb models reals.

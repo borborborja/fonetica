@@ -28,7 +28,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Obre [http://localhost:8765](http://localhost:8765). Pots triar l’àudio mentre el servidor prepara els models. Espera que s’activi **Transcriu el fragment**, carrega l’exemple en català i comprova que obtens frases, AFI i so. Repeteix la prova en castellà.
+Obre [Fonètica a localhost](http://localhost:8765) a l’equip que executa Docker. Tria **Català** i prem **Carrega l’exemple**. Pots escoltar la mostra i ajustar el fragment mentre el servidor prepara els models. Quan s’activi **Transcriu el fragment**, prem el botó i comprova que obtens frases, AFI i so. Repeteix la prova en castellà.
 
 ## Primera descàrrega i funcionament sense connexió
 
@@ -45,7 +45,7 @@ curl --fail http://localhost:8765/healthz
 curl --fail http://localhost:8765/api/status
 ```
 
-`/healthz` indica que el servidor HTTP respon. El camp `ready` de `/api/status` indica si admet tasques. Quan és fals, `ready_reason` informa del motiu i `setup` pot incloure els bytes descarregats. La primera petició encara pot haver d’esperar la càrrega dels pesos a memòria.
+`/healthz` indica que el servidor HTTP respon. El camp `ready` de `/api/status` indica si admet tasques. Quan és fals, `ready_reason` informa del motiu i `setup` pot incloure els bytes descarregats. La primera petició encara pot haver d’esperar la càrrega dels pesos a memòria. En el perfil persistent, inicia la sessió des del navegador per consultar `/api/status`.
 
 ## Ajustos de CPU i memòria
 

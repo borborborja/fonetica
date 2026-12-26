@@ -4,6 +4,7 @@ import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -14,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import audio_tools
 import compare
 import job_store
 from audio_tools import peaks, probe
@@ -247,6 +249,32 @@ class ProcessingTests(unittest.TestCase):
         duration = probe(stream)[0]
         self.assertAlmostEqual(duration, 1, places=1)
         self.assertGreater(len(peaks(stream, end=duration)['peaks']), 100)
+
+    def test_waveform_read_is_bounded_even_with_bad_duration(self):
+        class Bounded(io.BytesIO):
+            def read(self, n):
+                if n > 65536:
+                    raise AssertionError('oversized waveform read')
+                return super().read(n)
+
+        samples = b'\x00\x00' * 32768 + b'\x00\x80' + b'\x00\x20'
+        self.assertEqual(audio_tools._peak_series(Bounded(samples), 32769), [1.0, 0.25])
+        self.assertEqual(audio_tools._peak_series(Bounded(samples), 10**12), [1.0])
+
+    def test_stalled_decoder_is_stopped_during_waveform_read(self):
+        process = subprocess.Popen(
+            [sys.executable, '-c', 'import time; time.sleep(20)'],
+            stdout=subprocess.PIPE,
+        )
+        self.addCleanup(process.kill)
+        with (
+            patch.object(audio_tools, 'PREVIEW_TIMEOUT', 0.15),
+            patch.object(audio_tools.subprocess, 'Popen', return_value=process),
+            self.assertRaises(ValueError),
+        ):
+            peaks(self.source, end=1)
+        self.assertIsNotNone(process.poll())
+        self.assertTrue(process.stdout.closed)
 
     def test_summary_is_disposable_and_small(self):
         job, path = self.create()

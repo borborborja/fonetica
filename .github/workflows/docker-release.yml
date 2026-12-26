@@ -101,9 +101,11 @@ jobs:
             "$TEST_IMAGE"
           trap cleanup EXIT
           python3 ci/inference_smoke.py 18765
-          docker exec fonetica-smoke espeak-ng -v ca -s 150 -w /sessions/mic.wav 'Bon dia, com estàs?'
           export FONETICA_FAKE_MIC="$RUNNER_TEMP/mic.wav"
-          docker cp fonetica-smoke:/sessions/mic.wav "$FONETICA_FAKE_MIC"
+          # Read from the live tmpfs mount. The Docker copy API can see only the underlying directory.
+          docker exec -e HOME=/tmp fonetica-smoke espeak-ng -v ca -s 150 -w /sessions/mic.wav 'Bon dia, com estàs?'
+          docker exec fonetica-smoke cat /sessions/mic.wav > "$FONETICA_FAKE_MIC"
+          test -s "$FONETICA_FAKE_MIC"
           npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.64.1
           export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
           "$NODE_PATH/.bin/playwright" install --only-shell chromium

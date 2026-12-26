@@ -6,9 +6,12 @@ import math
 import re
 import shutil
 import subprocess
+import threading
 import time
 
 import numpy as np
+
+PREVIEW_TIMEOUT = 180
 
 # Only self-contained audio/video containers, never playlists or network URLs.
 INPUT_FLAGS = [
@@ -132,6 +135,28 @@ def playback_wav(source, target, duration):
         temporary.unlink(missing_ok=True)
 
 
+def _peak_series(stream, window):
+    # A suspect duration header must not size an allocation. Read at most
+    # 64 KiB at a time even for very long recordings and preserve each peak.
+    values = []
+    left = window
+    peak = 0
+    while True:
+        block = stream.read(min(left, 32768) * 2)
+        if not block:
+            if left < window:
+                values.append(round(peak / 32768, 5))
+            return values
+        if len(block) % 2:
+            raise ValueError('Les dades de la forma d’ona han quedat incompletes.')
+        peak = max(peak, int(np.abs(np.frombuffer(block, dtype='<i2').astype(np.int32)).max()))
+        left -= len(block) // 2
+        if not left:
+            values.append(round(peak / 32768, 5))
+            left = window
+            peak = 0
+
+
 def peaks(path, start=0, end=None, bins=1600):
     if end is None:
         end = probe(path)[0]
@@ -163,20 +188,16 @@ def peaks(path, start=0, end=None, bins=1600):
         'pipe:1',
     ]
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    values = []
+    # Reading stdout can itself block. A timeout only on wait() misses that case.
+    watchdog = threading.Timer(PREVIEW_TIMEOUT, process.kill)
+    watchdog.daemon = True
+    watchdog.start()
     try:
-        while True:
-            block = process.stdout.read(window * 2)
-            if not block:
-                break
-            if len(block) % 2:
-                block = block[:-1]
-            values.append(
-                round(int(np.abs(np.frombuffer(block, dtype='<i2').astype(np.int32)).max()) / 32768, 5)
-            )
-        if process.wait(timeout=30):
+        values = _peak_series(process.stdout, window)
+        if process.wait(timeout=30) or not values:
             raise ValueError('No s’han pogut dibuixar les ones.')
     finally:
+        watchdog.cancel()
         process.stdout.close()
         if process.poll() is None:
             process.kill()

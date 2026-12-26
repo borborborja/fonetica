@@ -1,8 +1,10 @@
 """Auth, recording ownership and temporary-data lifecycle, without inference."""
 
+import gzip
 import hashlib
 import os
 import tempfile
+import threading
 import time
 import unittest
 from concurrent.futures import Future
@@ -304,6 +306,44 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn('owner', response.json)
         for secret in [self.app_secret, self.password, os.environ['OPENAI_API_KEY'], self.owner(client)]:
             self.assertNotIn(secret.encode(), response.data)
+
+    def test_only_bundled_ui_files_can_be_revalidated_and_compressed(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, _, _ = self.fixture(policy, self.owner(client))
+        for path in ('/app.js', '/style.css', '/favicon.svg'):
+            plain = self.get(client, path)
+            zipped = self.get(client, path, headers={'Accept-Encoding': 'gzip'})
+            self.assertEqual(zipped.headers['Content-Encoding'], 'gzip')
+            self.assertIn('Accept-Encoding', zipped.headers['Vary'])
+            self.assertEqual(gzip.decompress(zipped.data), plain.data)
+            self.assertNotEqual(zipped.headers['ETag'], plain.headers['ETag'])
+            headers = {'If-None-Match': zipped.headers['ETag'], 'Accept-Encoding': 'gzip'}
+            cached = self.get(client, path, headers=headers)
+            self.assertEqual(cached.status_code, 304)
+            self.assertEqual(cached.data, b'')
+            self.assertEqual(cached.headers['Cache-Control'], 'private, no-cache')
+            headers['Accept-Encoding'] = 'gzip;q=0'
+            self.assertEqual(self.get(client, path, headers=headers).status_code, 200)
+        for path in ('/', '/api/jobs', f'/api/jobs/{job}/export', f'/api/jobs/{job}/audio'):
+            with self.get(client, path) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                self.assertNotIn('ETag', response.headers)
+
+    def test_zoom_requests_leave_capacity_for_progress_and_release_their_slot(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, source, _ = self.fixture(policy, self.owner(client))
+        url = f'/api/sources/{source}/waveform'
+        with patch.object(server, 'PREVIEWS', threading.BoundedSemaphore(1)):
+            with server.PREVIEWS:
+                self.assertEqual(self.get(client, url).status_code, 429)
+                self.assertEqual(self.get(client, f'/api/jobs/{job}/progress').status_code, 200)
+            with patch.object(server, 'peaks', side_effect=ValueError('bad data')):
+                self.assertEqual(self.get(client, url).status_code, 404)
+            with patch.object(server, 'peaks', return_value={'peaks': [0.5]}):
+                self.assertEqual(self.get(client, url).json['peaks'], [0.5])
 
     def test_persistent_auth_required_for_api_audio_exports_and_application(self):
         app, policy = self.app('persistent')

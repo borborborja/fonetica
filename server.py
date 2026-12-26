@@ -23,6 +23,7 @@ import time
 import urllib.parse
 import uuid
 import webbrowser
+from functools import lru_cache
 from pathlib import Path
 
 from flask import (
@@ -78,6 +79,48 @@ UPLOADS = threading.BoundedSemaphore(2)
 PREVIEWS = threading.BoundedSemaphore(2)
 PENDING = {}
 PENDING_LOCK = threading.RLock()
+
+ASSETS = {
+    '/': ('index.html', 'text/html; charset=utf-8'),
+    '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
+    '/style.css': ('style.css', 'text/css; charset=utf-8'),
+    **{
+        '/' + filename: (filename, 'application/javascript; charset=utf-8')
+        for filename in (
+            'app.js',
+            'player.js',
+            'recorder.js',
+            'app-state.js',
+            'reading.js',
+            'waveform.js',
+            'sensitivity.js',
+        )
+    },
+}
+
+
+@lru_cache(maxsize=24)
+def asset_bytes(path, modified, compressed):
+    """Cache only the bundled UI. The file timestamp invalidates development edits."""
+    data = path.read_bytes()
+    if compressed:
+        data = gzip.compress(data, compresslevel=6, mtime=0)
+    return data, hashlib.sha256(data).hexdigest()
+
+
+def frontend(path):
+    filename, content_type = ASSETS[path]
+    target = ROOT / filename
+    compressed = request.accept_encodings['gzip'] > 0
+    data, etag = asset_bytes(target, target.stat().st_mtime_ns, compressed)
+    response = Response(data, content_type=content_type)
+    response.vary.add('Accept-Encoding')
+    if compressed:
+        response.headers['Content-Encoding'] = 'gzip'
+    if path != '/':
+        response.set_etag(etag)
+        response.make_conditional(request)
+    return response
 
 
 def queue_full():
@@ -342,26 +385,8 @@ class Handler:
     def do_GET(self):
         path, query = self.parsed_path()
         try:
-            if path == '/':
-                return self.reply((ROOT / 'index.html').read_bytes(), 'text/html; charset=utf-8')
-            if path == '/favicon.svg':
-                return self.reply((ROOT / 'favicon.svg').read_bytes(), 'image/svg+xml')
-            if path in [
-                '/app.js',
-                '/player.js',
-                '/recorder.js',
-                '/app-state.js',
-                '/style.css',
-                '/reading.js',
-                '/waveform.js',
-                '/sensitivity.js',
-            ]:
-                return self.reply(
-                    (ROOT / path[1:]).read_bytes(),
-                    'application/javascript; charset=utf-8'
-                    if path.endswith('.js')
-                    else 'text/css; charset=utf-8',
-                )
+            if path in ASSETS:
+                return frontend(path)
             if path == '/api/status':
                 return self.reply(
                     {
@@ -399,7 +424,12 @@ class Handler:
                 if source_match[2] == 'waveform':
                     start = float(query.get('start', [0])[0])
                     end = min(record['duration'], float(query.get('end', [record['duration']])[0]))
-                    return self.reply(peaks(folder / record['file'], start, end))
+                    if not PREVIEWS.acquire(blocking=False):
+                        return self.fail('Hi ha dues previsualitzacions en curs.', 429)
+                    try:
+                        return self.reply(peaks(folder / record['file'], start, end))
+                    finally:
+                        PREVIEWS.release()
                 return self.reply(record)
             if path == '/api/jobs':
                 records = []
@@ -1081,7 +1111,9 @@ def create_app(config=None):
             if request.accept_encodings['gzip'] > 0:
                 response.set_data(gzip.compress(response.get_data(), compresslevel=2))
                 response.headers['Content-Encoding'] = 'gzip'
-        response.headers['Cache-Control'] = 'no-store'
+        # Never cache HTML, session data, audio, exports or auth errors.
+        revalidate = request.path in ASSETS and request.path != '/' and response.status_code in (200, 304)
+        response.headers['Cache-Control'] = 'private, no-cache' if revalidate else 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         # Keep same-origin form Origin headers usable in WebKit; cross-site
         # navigation still receives no referrer.

@@ -23,6 +23,7 @@ Prem **Enregistra** i concedeix permís al navegador. Atura la gravació, escolt
 **Escolta-ho tot** reprodueix el fragment transcrit i ressalta la frase activa. Si no hi ha filtres, la vista segueix la lectura. Pots pausar-la i continuar des del mateix punt. Per escoltar només una frase, prem el text o el botó circular corresponent.
 
 - **Producció** aproxima amb lletres els sons de PhoneticXeus a partir de les grafies de suport. A sota hi ha la proposta en alfabet fonètic internacional (AFI).
+- **∅** indica que una paraula de suport ha quedat sense sons assignats o sense grafia. Escolta-la en context i consulta la vista **Text interpretat** abans d’interpretar aquesta marca com una omissió.
 - **Text interpretat** mostra les paraules que ha proposat Whisper. Les dues vistes comparteixen els mateixos intervals aproximats.
 - **Llapis** obre les grafies d’una frase. Tria un fragment per consultar l’AFI, el motiu de l’aproximació o escoltar la paraula. Pots editar les lletres i recuperar la grafia automàtica. L’AFI original queda intacte.
 - **Exigència** regula el llindar del ressaltat taronja. Les grafies editades queden subratllades en blau. L’exigència i les correccions es desen automàticament. Si apareix «Pendent de desar», mantén la pestanya oberta fins que recuperis la connexió i es mostri «Desat».
