@@ -1,3 +1,30 @@
 <!doctype html>
-<html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Accés · Fonètica</title><link rel="stylesheet" href="/style.css"></head>
-<body class="login-page"><main class="login-card"><span class="eyebrow">ESPAI PRIVAT</span><h1>fonètica</h1><p>Inicia la sessió per recuperar els enregistraments i continuar la revisió.</p><form method="post" action="/login"><input type="hidden" name="csrf" value="{{ csrf }}"><label>Usuari<input name="username" autocomplete="username" required autofocus></label><label>Contrasenya<input name="password" type="password" autocomplete="current-password" required></label>{% if message %}<p class="error-note" role="alert">{{ message }}</p>{% endif %}<button class="primary-button" type="submit">Entra a l’espai</button></form><p class="small-note">Les sessions es conserven en aquest servidor.</p></main></body></html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#066956">
+  <title>Inicia la sessió · Fonètica</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="login-page">
+  <main class="login-card">
+    <div class="brand"><img src="/favicon.svg" width="38" height="38" alt="">fonètica</div>
+    <h1>Inicia la sessió</h1>
+    <p>Recupera els enregistraments i continua la revisió a l’espai privat.</p>
+    <form method="post" action="/login">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <label>Usuari
+        <input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+      </label>
+      <label>Contrasenya
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      {% if message %}<p class="error-note" role="alert">{{ message }}</p>{% endif %}
+      <button class="primary-button" type="submit">Entra a l’espai</button>
+    </form>
+    <p class="small-note">Els àudios i les correccions es conserven al servidor quan tanques la sessió.</p>
+  </main>
+</body>
+</html>

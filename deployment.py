@@ -1,7 +1,7 @@
 """Deployment policy and anonymous ownership; no recording content in cookies."""
+
 import hashlib
 import hmac
-import json
 import os
 import re
 import secrets
@@ -10,6 +10,8 @@ import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
+
+from job_store import summary
 
 OWNER = re.compile(r'^[a-f0-9]{64}$')
 JOB = re.compile(r'^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$')
@@ -48,7 +50,7 @@ class SessionStore:
         self.lock = threading.RLock()
         self.leases = {}
         self.uploads = {}
-        self.last_sweep = 0.
+        self.last_sweep = 0.0
         self.results.mkdir(parents=True, exist_ok=True)
         self.sources.mkdir(parents=True, exist_ok=True)
         if mode == 'ephemeral':
@@ -102,10 +104,12 @@ class SessionStore:
             if not folder.is_dir() or not self.owns(folder, owner):
                 continue
             try:
-                record = json.loads((folder / 'resultat.json').read_text())
+                record = summary(folder / 'resultat.json')
             except (OSError, ValueError):
                 continue
-            if record.get('status') in ['queued', 'running'] or record.get('sensitivity_preparation', {}).get('status') in ['queued', 'running']:
+            if record.get('status') in ['queued', 'running'] or record.get('sensitivity_preparation', {}).get(
+                'status'
+            ) in ['queued', 'running']:
                 return True
         return False
 
@@ -115,6 +119,7 @@ class SessionStore:
         (self.registry / owner).unlink(missing_ok=True)
         # The decoder cache can otherwise retain deleted phonetic predictions.
         from sensitivity import _read_data
+
         _read_data.cache_clear()
 
     def sweep(self, now=None):
@@ -126,7 +131,11 @@ class SessionStore:
             for path in self.registry.iterdir():
                 if not path.is_file() or not OWNER.fullmatch(path.name):
                     continue
-                if now - path.stat().st_mtime < self.ttl or self.leases.get(path.name) or self.busy(path.name):
+                if (
+                    now - path.stat().st_mtime < self.ttl
+                    or self.leases.get(path.name)
+                    or self.busy(path.name)
+                ):
                     continue
                 self.delete_owner(path.name)
                 expired.append(path.name)
@@ -156,23 +165,28 @@ class SessionStore:
         limit = int(os.environ.get('EPHEMERAL_MAX_UPLOAD_BYTES', str(2 * 1024**3)))
         used = 0
         for folder in self.sources.iterdir():
-            if folder.is_dir() and self.owns(folder, owner) and not (folder/'.uploading').exists():
+            if folder.is_dir() and self.owns(folder, owner) and not (folder / '.uploading').exists():
                 for path in folder.glob('original*'):
                     used += path.stat().st_size
-        if used + self.uploads.get(owner,0) + size > limit:
-            raise ValueError('Has arribat al límit d’àudios d’aquesta sessió temporal. Exporta els resultats i acaba la sessió per començar-ne una de nova.')
+        if used + self.uploads.get(owner, 0) + size > limit:
+            raise ValueError(
+                'Has arribat al límit d’àudios d’aquesta sessió temporal. Exporta els resultats i acaba la sessió per començar-ne una de nova.'
+            )
 
     def reserve_upload(self, owner, size):
         with self.lock:
-            self.check_upload(owner,size)
-            if self.mode=='ephemeral':self.uploads[owner]=self.uploads.get(owner,0)+size
+            self.check_upload(owner, size)
+            if self.mode == 'ephemeral':
+                self.uploads[owner] = self.uploads.get(owner, 0) + size
 
     def release_upload(self, owner, size):
         with self.lock:
-            if self.mode=='ephemeral':
-                left=self.uploads.get(owner,0)-size
-                if left>0:self.uploads[owner]=left
-                else:self.uploads.pop(owner,None)
+            if self.mode == 'ephemeral':
+                left = self.uploads.get(owner, 0) - size
+                if left > 0:
+                    self.uploads[owner] = left
+                else:
+                    self.uploads.pop(owner, None)
 
     def check_queue(self, owner):
         if self.mode != 'ephemeral':
@@ -182,8 +196,10 @@ class SessionStore:
             if not folder.is_dir() or not self.owns(folder, owner):
                 continue
             try:
-                record = json.loads((folder / 'resultat.json').read_text())
-                active += record.get('status') in ['queued', 'running'] or record.get('sensitivity_preparation', {}).get('status') in ['queued', 'running']
+                record = summary(folder / 'resultat.json')
+                active += record.get('status') in ['queued', 'running'] or record.get(
+                    'sensitivity_preparation', {}
+                ).get('status') in ['queued', 'running']
             except (ValueError, OSError):
                 continue
         if active >= 2:

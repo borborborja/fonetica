@@ -13,11 +13,27 @@ Model weights and the inference implementation are downloaded from the pinned up
 
 The optional legacy Allosaurus model is not downloaded by default. Its source and model notices apply separately if enabled: <https://github.com/xinjli/allosaurus>.
 
+## Local Whisper on CPU
+
+The Docker image uses [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) for the multilingual tiny, base and small models in automatic mode. The converted model files are downloaded into the model volume at setup time. The exact revisions and SHA-256 values are in `model_catalog.py`.
+
+| Model | Pinned upstream snapshot |
+|---|---|
+| tiny | [Systran/faster-whisper-tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) |
+| base | [Systran/faster-whisper-base](https://huggingface.co/Systran/faster-whisper-base/tree/ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66) |
+| small | [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) |
+
+The original Whisper implementation remains available. The sample phrases are synthesized on demand by eSpeak NG. The documentation screenshots show generated examples.
+
 ## Other major components
 
 | Component | Upstream |
 |---|---|
 | Whisper, MIT | <https://github.com/openai/whisper> |
+| faster-whisper, MIT | <https://github.com/SYSTRAN/faster-whisper> |
+| CTranslate2, MIT | <https://github.com/OpenNMT/CTranslate2> |
+| PyAV, BSD-3-Clause | <https://github.com/PyAV-Org/PyAV> |
+| ONNX Runtime, MIT | <https://github.com/microsoft/onnxruntime> |
 | PyTorch and torchaudio | <https://github.com/pytorch/pytorch>, <https://github.com/pytorch/audio> |
 | Transformers | <https://github.com/huggingface/transformers> |
 | eSpeak NG, GPL | <https://github.com/espeak-ng/espeak-ng> |
@@ -26,7 +42,7 @@ The optional legacy Allosaurus model is not downloaded by default. Its source an
 | Python | <https://docs.python.org/3/license.html> |
 | Flask and Waitress | <https://github.com/pallets/flask>, <https://github.com/Pylons/waitress> |
 
-Dependency versions are listed in `requirements.lock` and `requirements-server.txt`. Their installed package metadata contains the corresponding notices. Debian system-package notices are available inside the image under `/usr/share/doc`; Debian package sources are available through the corresponding Debian source repositories, including <https://sources.debian.org/>. Consult each component's terms when redistributing modified builds.
+Dependency versions are listed in `requirements.lock`, `requirements-server.txt` and `requirements-cpu.txt`. Their installed package metadata contains the corresponding notices. Debian system-package notices are available inside the image under `/usr/share/doc`. Debian package sources are available through the corresponding Debian source repositories, including <https://sources.debian.org/>. Consult each component's terms when redistributing modified builds.
 
 ## Online transcription
 

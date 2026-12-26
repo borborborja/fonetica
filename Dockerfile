@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.title="Fonètica" \
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    OMP_NUM_THREADS=4 \
+    OPENBLAS_NUM_THREADS=1 \
     PROVA_FONETICA_RUNTIME=/runtime \
     PROVA_FONETICA_MODELS=/models
 
@@ -19,7 +19,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-COPY requirements.lock requirements-server.txt ./
+COPY requirements.lock requirements-server.txt requirements-cpu.txt ./
 # Explicit CPU wheels avoid downloading the CUDA runtime on Linux.
 # The complete lock installs without dependency expansion so Whisper's Linux
 # CUDA-only Triton extra is omitted. Flask/Waitress resolve their web additions.
@@ -27,7 +27,7 @@ RUN python -m pip install --no-cache-dir \
       --index-url https://download.pytorch.org/whl/cpu \
       torch==2.6.0 torchaudio==2.6.0 \
     && python -m pip install --no-cache-dir --no-deps -r requirements.lock \
-    && python -m pip install --no-cache-dir -r requirements-server.txt
+    && python -m pip install --no-cache-dir -r requirements-server.txt -r requirements-cpu.txt -c requirements.lock
 
 # .dockerignore is an allowlist: recordings, sessions, .env and models stay out.
 COPY . /app/

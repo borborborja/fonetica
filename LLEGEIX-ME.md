@@ -1,96 +1,93 @@
-# Prova fonètica local: PhoneticXeus i escriptura assistida
+# Guia de Fonètica
 
-La prova combina una proposta fonètica de **PhoneticXeus** i el text interpretat per **Whisper small**, executats localment per defecte sobre el mateix àudio. Ofereix escriptura aproximada en català i castellà, amb fragments acolorits segons un llindar d’exigència editable. Whisper també pot funcionar en línia amb OpenAI; PhoneticXeus es manté al servidor.
+Fonètica permet escoltar una mostra, comparar la proposta de sons amb les paraules de suport i revisar l’escriptura de cada frase. Per instal·lar la versió de servidor consulta [Desplegament amb Docker](DESPLEGAMENT.md).
 
-Per desplegar-ho amb Docker, segueix **[DESPLEGAMENT.md](DESPLEGAMENT.md)**. El paquet arriba en mode temporal, sense inici de sessió i amb eliminació automàtica de les dades. Inclou un mode persistent amb accés protegit i l’opció `WHISPER_PROVIDER=openai` amb la clau al `.env`.
+## Primera transcripció
 
-## Inici
+1. **Tria la llengua de l’àudio.** Català o castellà orienten el reconeixement de les paraules i les regles d’escriptura. L’àudio no es tradueix.
+2. **Carrega una mostra.** Arrossega un fitxer, selecciona’l o prem **Carrega l’exemple** per provar el recorregut amb veu sintètica. La càrrega admet fins a 1 GB. El navegador envia el fitxer original al servidor i en rep una representació reduïda per dibuixar les ones.
+3. **Delimita el fragment.** Mou els tiradors, escriu els temps o tria **Tot l’àudio**. Pots introduir segons, minuts i segons o hores, minuts i segons. S’admet punt o coma decimal. Fes servir el zoom i **Ajusta** per afinar la selecció. El mínim és 0,1 segons. El màxim és 24 hores, sempre que hi hagi prou espai i memòria.
+4. **Escolta abans de transcriure.** Prem la forma d’ona per situar la reproducció dins el fragment. Pots tornar al principi, repetir en bucle i canviar la velocitat. Si el format original és incompatible amb el navegador, el servidor pot preparar una còpia WAV per a l’escolta.
+5. Prem **Transcriu el fragment**. La cua indica quantes tasques tens davant. Després veuràs per separat els sons i les paraules, amb l’últim bloc complet com a avançament. L’última fase alinea les dues sortides abans de mostrar la lectura.
+6. Si tanques la pestanya, torna-hi amb el mateix navegador i obre **Historial**. En una sessió temporal, fes-ho abans que caduqui. Si es perd la confirmació d’un enviament, la interfície consulta l’historial sense repetir la transcripció. Comprova’l abans d’enviar de nou el fragment.
+7. **Atura** cancel·la una tasca a la cua o en curs. Pots ajustar la selecció i començar una altra transcripció. Una petició que ja s’hagi enviat a un proveïdor extern pot haver generat despesa.
 
-Fes doble clic a **Inicia.command**. La interfície és a http://127.0.0.1:8765. Mantén oberta la finestra que inicia el servei; Ctrl+C l’atura. Si falta la instal·lació, obre **Installa.command**. Es necessiten `uv`, Python 3.11 i FFmpeg. Models i dependències ocupen aproximadament 4 GB a `work/prova-fonetica` (configurable amb `PROVA_FONETICA_RUNTIME`). La instal·lació necessita internet; amb Whisper local, la transcripció posterior no envia enregistraments a cap servei. El servidor web utilitza Flask i Waitress; les versions són a `requirements-server.txt`.
+Si falten models, la pàgina mostra el progrés d’instal·lació i permet preparar l’àudio. Quan el servidor estigui a punt, s’activarà el botó de transcripció. Si només un dels models acaba bé, les sortides disponibles es mantenen consultables.
 
-## Interfície de revisió
+### Enregistrar amb el micròfon
 
-La interfície és adaptable a escriptori i mòbil. La forma d’ona té tiradors d’inici i final, camps de temps, zoom i desplaçament. Admet fitxers de fins a **1 GB**: la càrrega és binària i la previsualització no descodifica l’enregistrament sencer a la memòria del navegador. La reproducció del servidor permet sol·licitar només els bytes necessaris per desplaçar-se per l’àudio.
+Prem **Enregistra** i concedeix permís al navegador. Atura la gravació, escolta-la i decideix si vols repetir-la o prémer **Utilitza l’àudio**. Fins a aquesta confirmació la presa es queda al navegador. Tancar el diàleg descarta la gravació. La durada màxima de cada presa és una hora. El botó requereix un navegador compatible amb el micròfon i un [context segur](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 
-La selecció es processa en blocs contigus de fins a 28 segons, buscant pauses quan és possible, amb els models carregats una sola vegada per sessió. No hi ha el límit anterior de 60 segons. Els talls sense pausa poden afectar la precisió prop del límit; la segmentació és automàtica i revisable.
+## Revisar la lectura
 
-Els resultats s’agrupen per frases, segons puntuació, pauses i durada. El text té el protagonisme i l’AFI es mostra a sota, més petit. Toca una frase per escoltar el seu interval. Les pestanyes **Producció** i **Text interpretat** permeten contrastar l’escriptura aproximada amb la hipòtesi del STT. El llapis obre les correccions de grafia de la frase.
+**Escolta-ho tot** reprodueix el fragment transcrit i ressalta la frase activa. Si no hi ha filtres, la vista segueix la lectura. Pots pausar-la i continuar des del mateix punt. Per escoltar només una frase, prem el text o el botó circular corresponent.
 
-La barra flotant inferior conté reproducció, velocitat, exigència, sensibilitat fonètica i exportació. **Sensibilitat fonètica** mostra el perfil actiu i obre un menú contextual amb els tres perfils, les seves explicacions i l’opció de comparar amb l’AFI original. El menú es tanca amb la creu, amb Esc o tocant fora. L’exigència i les correccions es desen automàticament; també es poden desar des de l’editor. **Exporta** ofereix text per frases amb AFI (TXT), taula de revisió (CSV) i sessió completa (JSON).
+- **Producció** aproxima amb lletres els sons de PhoneticXeus a partir de les grafies de suport. A sota hi ha la proposta en alfabet fonètic internacional (AFI).
+- **Text interpretat** mostra les paraules que ha proposat Whisper. Les dues vistes comparteixen els mateixos intervals aproximats.
+- **Llapis** obre les grafies d’una frase. Tria un fragment per consultar l’AFI, el motiu de l’aproximació o escoltar la paraula. Pots editar les lletres i recuperar la grafia automàtica. L’AFI original queda intacte.
+- **Exigència** regula el llindar del ressaltat taronja. Les grafies editades queden subratllades en blau. L’exigència i les correccions es desen automàticament. Si apareix «Pendent de desar», mantén la pestanya oberta fins que recuperis la connexió i es mostri «Desat».
+- **Marca de revisió** indica que has revisat una frase. Fes servir els comptadors d’aproximacions i de pendents per filtrar-les. La cerca admet text i símbols AFI. En transcripcions llargues, **Mostra més frases** amplia la llista.
 
-## Flux
+| Drecera | Acció |
+|---|---|
+| Espai, fora dels camps i botons | Reprodueix o pausa |
+| Fletxes amb un tirador seleccionat | Ajust de 0,1 segons |
+| Majúscules i fletxa | Ajust d’un segon |
+| `/` | Porta el focus a la cerca de la transcripció |
+| Esc | Tanca el diàleg obert |
 
-1. Tria català o castellà i un enregistrament. Pots seleccionar el fragment que vols treballar d’un fitxer de fins a 1 GB. Per comprovar la fidelitat fonètica, comença amb mostres curtes, una sola veu i poc soroll.
-2. PhoneticXeus genera els sons i Whisper aporta paraules de suport amb instants aproximats. Cap dels dos rep el text esperat ni les observacions del professional.
-3. Es proposa un alineament entre les paraules i els sons, sense canviar ni eliminar els sons originals. L’AFI complet es conserva separat.
-4. Es genera una escriptura aproximada a partir dels sons i de la grafia de les paraules de suport. Les regles contemplen algunes correspondències habituals del català central i del castellà peninsular. La llengua no tradueix l’enregistrament.
-5. Mou **Exigència de les marques**, a la barra inferior. Els colors canvien immediatament i no cal tornar a executar els models. Amb més exigència, també es marquen pèrdues petites de detall fonètic.
-6. Toca una frase per escoltar-la. El llapis permet consultar els sons de cada fragment, escoltar paraules i editar les lletres. **Desa les correccions** desa la revisió; també hi ha desat automàtic.
-7. Exporta la vista per frases amb el seu AFI, les grafies revisades i la configuració d’exigència. Les anotacions antigues continuen al JSON de les sessions anteriors.
+## Perfils fonètics
 
-Les proves de la versió anterior es mantenen accessibles. **Prepara la lectura** en genera una de nova amb el flux actual; la prova antiga no se sobreescriu. Allosaurus ja no participa en les proves noves.
+A cada bloc es conserven les puntuacions completes de PhoneticXeus, amb precisió float32 i compressió sense pèrdua. Els perfils varien el biaix del símbol CTC de no-emissió (*blank*). Aquest símbol forma part de l’alineació del model i no equival necessàriament a silenci físic.
 
-## Perfils de sensibilitat fonètica
+| Perfil | Biaix | Lectura |
+|---|---:|---|
+| Conservador | +0,7 | Prioritza les emissions amb més suport |
+| Estàndard | 0 | Conserva la descodificació original. En cada transcripció nova es comprova la coincidència |
+| Exploratori | −0,7 | Pot afegir emissions febles que cal contrastar amb l’àudio |
 
-Les sessions noves guarden les puntuacions completes de PhoneticXeus en `sensitivity-cache/`, amb precisió float32 i compressió sense pèrdua, juntament amb la revisió del model i l’empremta de l’àudio. Es descodifiquen tres perfils a partir de les mateixes prediccions:
+Canviar de perfil mostra les seqüències ja calculades i conserva la lectura i les teves correccions. Pots comparar el perfil amb l’AFI original. Les diferències apareixen en lila. Prem un símbol per consultar fins a tres candidats del model en aquell punt i escoltar-ne el context. Les puntuacions disponibles al desplegable són internes i no estan calibrades clínicament.
 
-- **Conservador**: biaix de +0,7 al símbol CTC blank; prioritza emissions amb més suport.
-- **Estàndard**: biaix zero; coincideix amb el greedy argmax original. Es comprova aquesta igualtat durant el processament.
-- **Exploratori**: biaix de −0,7 al blank; permet aflorar emissions més febles.
+A les sessions anteriors, **Prepara els perfils una vegada** torna a executar PhoneticXeus sobre el WAV compartit i les finestres originals. Es conserven els resultats antics i les correccions. Si l’estàndard recalculat difereix de l’original, la pàgina ho indica. **Prepara una lectura nova** crea una tasca independent amb el flux actual per a transcripcions antigues sense lectura.
 
-Aquests són ajustos experimentals de descodificació, no paràmetres clínics validats. El blank és un símbol d’alineament CTC, no el silenci físic. L’ajust pot ometre o afegir emissions i canviar repeticions; un perfil no és necessàriament més precís que un altre. Segons l’àudio, dos perfils poden donar el mateix resultat.
+## Què indiquen les marques
 
-La selecció del perfil és **immediata al navegador**: les tres seqüències ja estan guardades. No torna a executar el model, no descodifica l’àudio i no recalcula l’escriptura. El perfil seleccionat i l’opció de comparar amb l’original es desen per sessió, separats de l’exigència de les marques ortogràfiques.
+El taronja i el subratllat de punts indiquen que passar un so a lletres perd prou informació fonètica per superar el llindar escollit. Un [s̪] escrit amb «s» perd el detall del diacrític. En canvi, un [l] escrit amb «l» pot conservar-se sense marca encara que la paraula esperada fos una altra.
 
-Cada frase conserva el seu **AFI original** i incorpora la línia del perfil escollit. Les diferències d’emissió es destaquen en lila, separat del taronja de les aproximacions ortogràfiques. El text escrit i les correccions del professional continuen intactes. Toca un símbol de la línia del perfil per veure fins a tres candidats reals del model en el punt d’emissió i escoltar el context. Les puntuacions, accessibles en un desplegable, no són percentatges de correcció ni confiança clínica calibrada.
+Les regles de `orthography.py` assignen una pèrdua heurística. Es marca una pèrdua positiva si `pèrdua × 100 ≥ 100 − exigència`. Els valors `ctc_peak` queden separats i no intervenen en el color. Canviar el llindar conserva totes les grafies, marques de temps i sortides dels models.
 
-Les sessions antigues mostren **Prepara els perfils una vegada**. Aquesta acció fa una única passada addicional de PhoneticXeus, sobre el WAV compartit i les mateixes finestres originals, sense repetir Whisper ni modificar `phoneticxeus.json`, l’AFI conservat, les grafies o les correccions. Si la nova passada estàndard diferís de l’original, la interfície ho indica i manté les dues versions. Després de preparar la sessió, tots els canvis de perfil utilitzen les puntuacions guardades.
+**Revisa sempre la veu original.** Whisper pot normalitzar, ometre o inventar paraules. Les aproximacions d’eSpeak NG i les regles d’escriptura no cobreixen totes les varietats dialectals o distorsions. Els instants d’emissió CTC i els intervals de paraula són aproximats. El sistema no diagnostica trastorns ni acredita la preservació d’errors de parla infantil.
 
-Fitxers addicionals: `sensibilitat.json` (tres seqüències, alternatives i referències a les emissions estàndard), `sensitivity-cache/*.npz` (puntuacions float32), i `sensitivity-cache/manifest.json` (empremtes i metadades). En sessions antigues, `phoneticxeus-sensitivity.json` conserva el resultat suplementari. `from_score_cache()` a `sensitivity.py` permet reconstruir els perfils sense àudio ni model.
+## Desar i exportar
 
-**Exporta** ofereix també una comparació fonètica en CSV amb els tres perfils i els candidats. El JSON complet incorpora `sensitivity_data`, les puntuacions dels candidats i el perfil seleccionat; el TXT conserva l’AFI original i afegeix el del perfil actiu. Els pesos i l’àudio no s’inclouen dins del JSON.
+El botó de còpia envia al porta-retalls la vista de text i l’AFI quan el navegador ho permet. **Exporta** inclou totes les frases, també les que queden fora de la cerca o dels filtres.
 
-## Què significa el color
+| Fitxer | Contingut |
+|---|---|
+| TXT | Vista escollida, temps relatius al fragment, AFI original i perfil seleccionat |
+| SRT | Subtítols de la vista escollida, sincronitzats amb el temps de l’enregistrament original |
+| CSV de revisió | Grafies automàtiques i revisades, text de suport, AFI, pèrdua i llindar, instants aproximats |
+| CSV de perfils | Tres perfils, emissions, omissions i alternatives |
+| JSON | Resultats originals, dades d’alineació, revisions, perfils i empremtes dels fitxers. L’àudio i els pesos queden fora |
 
-El ressaltat taronja indica que la conversió a lletres perd prou informació fonètica per superar el llindar escollit. També es subratlla amb punts perquè la distinció no depengui només del color. Les grafies editades manualment tenen una línia blava.
+El navegador genera el TXT i l’SRT a partir de la lectura que tens oberta, fins i tot si es perd la connexió. Els CSV i el JSON consulten la sessió del servidor després de desar els canvis. Conserva també l’enregistrament si el necessites.
 
-La pèrdua es calcula amb **regles heurístiques**, a `orthography.py`, i no és una probabilitat calibrada. Un canvi ben representable, com [r] → [l] escrit amb «l», es pot conservar sense necessitat de taronja. Un [s̪] aproximat amb «s» perd el detall del diacrític i rep una pèrdua alta. Un so representable només aproximadament pot mantenir-se sense color amb un llindar poc estricte; l’AFI i l’explicació continuen accessibles.
+En mode **temporal**, exporta abans de prémer **Acaba i elimina**, de deixar caducar la sessió o de recrear el contenidor. En mode **persistent**, tancar la sessió manté les dades al servidor. Consulta [l’emmagatzematge de cada perfil](DESPLEGAMENT.md#accés-i-privacitat).
 
-Regla de ressaltat: una pèrdua positiva es marca quan `pèrdua × 100 ≥ 100 − exigència`. Una representació amb pèrdua zero no es marca. El llindar canvia només la presentació: no modifica grafies, sons, límits ni resultats dels models.
+## Detalls del processament
 
-El color **no identifica automàticament errors de parla**, no expressa la confiança de PhoneticXeus i no confirma cap diagnòstic. Els valors `ctc_peak` dels sons es conserven per separat com a puntuacions internes no calibrades i no intervenen en el llindar de color.
+El servidor converteix la selecció a `compartit.wav`, mono, 16 kHz i PCM de 16 bits. Conserva els silencis i el volum originals. Les finestres són contigües, de fins a 28 segons, amb preferència per pauses. Les transicions poden afectar les paraules properes als límits. Els dos models reben el mateix WAV i se’n comprova l’empremta SHA-256. En mode en línia, s’envien a OpenAI les mostres de cada finestra seleccionada.
 
-## Límits de la prova
+Cada carpeta de resultats conté `resultat.json`, les sortides dels models i un índex resumit per a l’historial. `sensibilitat.json` conserva els perfils i candidats. `sensitivity-cache/` guarda les puntuacions NPZ i el manifest. La funció `from_score_cache()` de `sensitivity.py` pot reconstruir els perfils a partir d’aquests fitxers. Les versions, les fonts i els límits d’ús s’expliquen als [avisos de tercers](THIRD_PARTY_NOTICES.md).
 
-- Les correspondències entre sons, paraules i grafies són experimentals. El STT pot normalitzar, ometre o inventar paraules, i aquestes hipòtesis poden desplaçar la separació. La proposta de lectura requereix revisió.
-- Les referències de pronunciació es generen amb eSpeak NG. Es fan servir per a les correspondències, no per substituir els sons de PhoneticXeus. Les regles no cobreixen totes les varietats dialectals, contextos o distorsions.
-- Els instants de PhoneticXeus són ancoratges d’emissió CTC, no límits fonètics verificats. Els intervals d’escolta de paraula són aproximats.
-- La correcció interactiva actual modifica les grafies; l’AFI automàtic original es manté intacte. Les anotacions AFI professionals anteriors es conserven als resultats originals.
-- La mostra sintètica verifica l’execució del sistema; no valida la preservació d’errors en parla infantil. Cal contrastar els enregistraments reals amb professionals.
+## Instal·lació local a macOS i terminal
 
-## Fitxers i exportació
+Amb `uv`, Python 3.11 i FFmpeg disponibles, obre **Installa.command** per preparar l’entorn i els models. Després obre **Inicia.command**. Mantén oberta la finestra del servidor i visita [127.0.0.1:8765](http://127.0.0.1:8765). Ctrl+C l’atura. La instal·lació nativa utilitza Whisper PyTorch per defecte, desa els models a `work/prova-fonetica` i els resultats a `resultats/`. Pots ajustar la carpeta de treball amb `PROVA_FONETICA_RUNTIME`.
 
-Cada prova es desa a `resultats/IDENTIFICADOR/`: original, `compartit.wav`, sortides completes de cada model, registres i `resultat.json`. L’original es converteix una sola vegada a WAV mono de 16 kHz i 16 bits, sense reducció de soroll, normalització de volum ni eliminació de silencis. Es verifica que els dos models rebin la mateixa empremta SHA-256.
-
-El JSON inclou les sortides originals, les correspondències, pèrdues, motius, configuració del llindar i correccions. L’exportació TXT conté text i AFI per frases. El CSV de lectura exporta grafia automàtica, grafia revisada, AFI, pèrdua, marca resultant i instants aproximats. Cal desar els canvis abans d’exportar-los.
-
-## Models i procedència
-
-- [PhoneticXeus](https://huggingface.co/changelinglab/PhoneticXeus), revisió `ed64f14aeb0e903a80a825cf67a079aa8f93d3ac`, pesos oficials float32, descodificació greedy CTC amb autocondicionament a les capes 4, 8 i 12. La fitxa declara CC-BY-NC-SA-4.0.
-- [Whisper](https://github.com/openai/whisper), paquet `20250625`, model multilingüe `small`, marques de temps per paraula, temperatura 0, sense traducció ni prompt de text.
-- [eSpeak NG](https://github.com/espeak-ng/espeak-ng), biblioteca empaquetada amb `espeakng-loader`, i `phonemizer`, per a referències de pronunciació.
-- Les dependències estan fixades a `requirements.lock` i les empremtes dels pesos a `models/manifest.json` dins la carpeta de treball.
-
-## Comprovacions
-
-`test_sensitivity.py` comprova la coincidència amb el col·lapse CTC oficial, les alternatives reals, els biaixos d’emissió, la compressió sense pèrdua, la detecció de corrupció i els identificadors entre blocs. `test_reading.py` comprova substitucions i omissions conservades, diacrítics, aproximacions, assimilació contextual i preservació de tots els sons i del seu ordre. El control d’exigència s’ha comprovat separadament als seus extrems i als valors de frontera. S’ha completat també una prova amb una font de més de tres minuts i una selecció de 65 segons, verificant els blocs contigus, el mateix àudio als dos models i la preservació de l’ordre dels sons. La interfície s’ha revisat a 1280 i 390 píxels d’amplada, amb reproducció per frase i exportació TXT real.
-
-`test_online_whisper.py` comprova l’enviament exclusiu dels blocs seleccionats, les marques de temps i els errors sense secrets, amb respostes simulades. `test_deployment.py` comprova l’accés, l’aïllament entre navegadors, la caducitat i la persistència. Les 48 proves passen. No s’han fet peticions reals de transcripció a OpenAI ni s’ha executat encara el contenidor Linux.
-
-## Terminal
+Per a una transcripció directa amb la instal·lació local, executa una ordre com aquesta.
 
 ```sh
 work/prova-fonetica/.venv/bin/python compare.py /ruta/audio.m4a --language ca --start 2 --end 15 --expected 'La rata corre'
 ```
 
-`--expected` només es desa per a la revisió, sense passar-se als models.
+El text de `--expected` es desa per a la revisió. No es passa als models. Consulta [Validació](VALIDACIO.md) per reproduir les comprovacions.

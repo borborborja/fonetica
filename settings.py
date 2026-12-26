@@ -1,6 +1,7 @@
-from pathlib import Path
 import os
+from pathlib import Path
 
+APP_VERSION = '1.1.0'
 ROOT = Path(__file__).resolve().parent
 RUNTIME = Path(os.environ.get('PROVA_FONETICA_RUNTIME', ROOT / 'work' / 'prova-fonetica'))
 APP_MODE = os.environ.get('PROVA_FONETICA_MODE', 'local')
@@ -13,7 +14,22 @@ XEUS_REPO = 'changelinglab/PhoneticXeus'
 XEUS_REVISION = 'ed64f14aeb0e903a80a825cf67a079aa8f93d3ac'
 ALLO_MODEL = 'uni2005'
 WHISPER_MODEL = os.environ.get('WHISPER_MODEL', 'small').strip()
-if WHISPER_MODEL not in {'tiny','tiny.en','base','base.en','small','small.en','medium','medium.en','large','large-v1','large-v2','large-v3','large-v3-turbo','turbo'}:
+if WHISPER_MODEL not in {
+    'tiny',
+    'tiny.en',
+    'base',
+    'base.en',
+    'small',
+    'small.en',
+    'medium',
+    'medium.en',
+    'large',
+    'large-v1',
+    'large-v2',
+    'large-v3',
+    'large-v3-turbo',
+    'turbo',
+}:
     raise ValueError('WHISPER_MODEL no és un model de Whisper compatible.')
 MAX_AUDIO_SECONDS = 24 * 60 * 60
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024

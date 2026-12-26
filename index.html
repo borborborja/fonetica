@@ -1,67 +1,751 @@
 <!doctype html>
-<html lang="ca"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f7f8fa"><title>Fonètica · Espai de transcripció</title><link rel="stylesheet" href="/style.css"><script src="/app-state.js" defer></script><script src="/waveform.js" defer></script><script src="/sensitivity.js" defer></script><script src="/reading.js" defer></script><script src="/app.js" defer></script></head>
-<body>
-<svg class="icon-defs" aria-hidden="true"><defs>
-<symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol><symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol><symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14z"/></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol><symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12H2v8h5v-8zm16 0h2v8h-5v-8z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol></defs></svg>
-<header class="topbar"><a class="brand" href="/" aria-label="Fonètica, inici"><span class="brand-mark"><svg class="icon"><use href="#i-wave"/></svg></span>fonètica<span class="brand-divider"></span><span class="brand-sub">Espai de transcripció</span></a><div class="deployment-controls"><span class="local-badge"><span></span><span id="processing-location">Connectant…</span></span><button id="end-session-button" class="quiet-button" hidden>Acaba la sessió</button></div></header>
-<main class="workspace">
-<div class="page-heading"><div><div class="eyebrow">DE LA VEU AL DETALL</div><h1>Una escolta més precisa.</h1><p>Tria el fragment. Troba cada matís. Revisa al teu ritme.</p></div><button id="sessions-button" class="quiet-button"><svg class="icon"><use href="#i-clock"/></svg>Sessions guardades</button></div>
-<aside id="deployment-note" class="deployment-note" hidden><p id="storage-note"></p><p id="online-note" hidden>STT en línia: en processar, el fragment seleccionat s’enviarà a OpenAI per obtenir el text de suport. PhoneticXeus s’executa al servidor.</p></aside>
-<section class="audio-card" aria-labelledby="audio-title">
- <div class="card-heading"><div class="heading-with-step"><span class="step">01</span><h2 id="audio-title">L’àudio de treball</h2></div><span id="source-duration" class="pill" hidden></span></div>
- <input id="audio-file" type="file" class="sr-only" accept="audio/*,video/mp4" aria-label="Carrega un àudio">
- <div id="drop-zone" class="drop-zone"><div class="upload-orbit"><svg class="icon"><use href="#i-upload"/></svg></div><h3>Deixa l’àudio aquí</h3><p>O tria un enregistrament del teu dispositiu.</p><button id="choose-file" class="secondary-button">Selecciona un àudio<svg class="icon"><use href="#i-arrow"/></svg></button><span class="format-note">Àudios llargs · WAV, MP3, M4A, OGG… · fins a 1 GB</span><div class="decorative-wave" aria-hidden="true"></div></div>
- <div id="upload-progress" class="upload-progress" hidden><span class="spinner"></span><span id="upload-status">Carregant l’àudio…</span><progress id="upload-meter" max="100"></progress></div>
- <div id="wave-workspace" hidden>
-  <div class="file-heading"><span class="file-icon"><svg class="icon"><use href="#i-wave"/></svg></span><div class="file-name-wrap"><strong id="source-name"></strong><span id="source-detail"></span></div><button id="replace-file" class="quiet-button">Canvia l’àudio</button></div>
-  <div class="wave-toolbar"><span class="selection-badge"><span></span><span id="selection-caption">Fragment seleccionat</span></span><div class="zoom-controls"><button id="zoom-out" aria-label="Allunya les ones" title="Allunya">−</button><button id="zoom-in" aria-label="Apropa les ones" title="Apropa">+</button><button id="fit-selection" title="Ajusta les ones al fragment">Ajusta al fragment</button><button id="select-all" title="Selecciona tot l’enregistrament">Tot l’àudio</button></div></div>
-  <div id="wave-region" class="wave-region" aria-label="Forma d’ona i selecció del fragment"><canvas id="wave-canvas" aria-label="Forma d’ona de l’àudio"></canvas><div id="selection-shade" class="selection-shade"></div><button id="handle-start" class="wave-handle start-handle" role="slider" aria-label="Inici del fragment" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><span></span></button><button id="handle-end" class="wave-handle end-handle" role="slider" aria-label="Final del fragment" aria-valuemin="0" aria-valuenow="0" aria-valuemax="0"><span></span></button><div id="wave-cursor" class="wave-cursor" hidden></div></div>
-  <div id="wave-ruler" class="wave-ruler" aria-hidden="true"></div><label id="pan-wrap" class="pan-wrap" hidden><span>Desplaça la vista</span><input id="wave-pan" type="range" min="0" max="1000" value="0" aria-label="Desplaçament de la forma d’ona"></label>
-  <div class="selection-footer"><div class="range-fields"><label>Inici<input id="range-start" type="text" inputmode="decimal" value="00:00.0" aria-label="Temps d’inici"></label><span class="range-arrow">→</span><label>Final<input id="range-end" type="text" inputmode="decimal" value="00:00.0" aria-label="Temps final"></label><button id="preview-selection" class="circle-button" aria-label="Escolta la selecció"><svg class="icon"><use href="#i-play"/></svg></button></div><p class="selection-help">Arrossega els tiradors per triar què vols treballar.<br><span>Fes zoom per ajustar el tall amb més precisió.</span></p></div>
- </div>
- <div class="processing-row"><label class="language-label">Llengua de l’enregistrament<select id="language"><option value="ca">Català</option><option value="es">Castellà</option></select></label><span class="process-hint" id="process-hint">El primer pas és carregar un àudio.</span><button id="process" class="primary-button" disabled>Processa el fragment<svg class="icon"><use href="#i-arrow"/></svg></button></div>
- <div id="service-state" class="status-message" hidden><p id="service-state-message" role="status"></p><button id="retry-service" class="quiet-button" type="button">Torna a comprovar el servei</button></div>
- <p id="form-message" class="status-message" role="status" hidden></p>
-</section>
-<section id="results" class="results-section" aria-labelledby="results-title">
- <div class="results-heading"><div class="heading-with-step"><span class="step">02</span><div><h2 id="results-title">La transcripció</h2><p id="result-meta">Cada frase, amb la seva veu.</p></div></div><div class="view-tabs" aria-label="Vista del text"><button id="view-produced" class="active" aria-pressed="true">Producció</button><button id="view-interpreted" aria-pressed="false">Text interpretat</button></div></div>
- <div id="result-empty" class="result-empty"><svg class="icon"><use href="#i-headphones"/></svg><h3>Aquí prendrà forma la veu.</h3><p>Quan processis el fragment, trobaràs les frases i la seva transcripció fonètica. Toca una frase per tornar-la a escoltar.</p></div>
- <div id="processing-state" class="processing-state" hidden><span class="spinner"></span><div><strong id="progress-title">Preparant la transcripció</strong><p id="progress-detail">L’àudio s’està processant al teu Mac.</p><progress id="process-meter" max="100"></progress></div></div>
- <p id="result-error" class="error-note" role="status" hidden></p><p id="synthetic-note" class="small-note" hidden>Mostra sintètica de comprovació.</p>
- <div id="sentences" class="sentences"></div>
- <div id="legacy" class="legacy-note" hidden><p>Aquesta sessió encara no té lectura per frases.</p><button id="enrich" class="secondary-button">Prepara la lectura<svg class="icon"><use href="#i-arrow"/></svg></button></div>
- <p id="result-footnote" class="result-footnote" hidden><span class="legend-swatch"></span>Les marques indiquen aproximacions d’escriptura. Selecciona el llapis d’una frase per revisar-les.</p>
-</section>
-<footer class="page-footer"><span>Una eina per escoltar amb més detall.</span><span id="processing-summary">PhoneticXeus + STT · Propostes per revisar</span></footer>
-</main>
-<div class="bottom-dock" aria-label="Controls de revisió">
- <div class="dock-player"><button id="global-play" class="dock-play" aria-label="Reprodueix o pausa" disabled><svg class="icon"><use href="#i-play"/></svg></button><div><strong id="play-label">Escolta el fragment</strong><span id="play-time">—</span></div><select id="playback-speed" aria-label="Velocitat d’escolta"><option value="0.75">0,75×</option><option value="1" selected>1×</option><option value="1.25">1,25×</option></select></div>
- <div class="dock-divider"></div>
- <div class="dock-strictness"><div class="strictness-label"><label for="strictness">Exigència de les marques</label><output id="strictness-value" for="strictness">60</output></div><div class="strictness-range"><span>Menys</span><input id="strictness" type="range" min="0" max="100" step="1" value="60" disabled aria-describedby="marked-count"><span>Més</span></div><span id="marked-count" class="sr-only">Sense transcripció</span></div>
- <span id="save-state" class="save-state" role="status"></span>
- <button id="sensitivity-button" class="dock-sensitivity" popovertarget="sensitivity-panel" aria-controls="sensitivity-panel" aria-haspopup="dialog" aria-expanded="false" disabled><svg class="icon"><use href="#i-wave"/></svg><span><span class="dock-sensitivity-label">Sensibilitat fonètica</span><strong id="sensitivity-current">Sense transcripció</strong></span></button>
- <button id="export-button" class="export-button" disabled><svg class="icon"><use href="#i-download"/></svg><span>Exporta</span></button>
-</div>
-<section id="sensitivity-panel" class="sensitivity-panel" popover="auto" role="dialog" aria-labelledby="sensitivity-title" hidden>
- <div class="sensitivity-heading"><div><div class="sensitivity-title-row"><h3 id="sensitivity-title">Sensibilitat fonètica</h3><span class="experimental-badge">Experimental</span></div><span class="sensitivity-caption">Compara les emissions amb l’AFI original</span></div><button id="close-sensitivity" class="circle-button" aria-label="Tanca la sensibilitat fonètica"><svg class="icon"><use href="#i-close"/></svg></button></div>
- <div id="sensitivity-missing"><p id="sensitivity-prepare-message">Aquesta sessió encara no té guardades les puntuacions alternatives.</p><button id="prepare-sensitivity" class="secondary-button">Prepara els perfils una vegada<svg class="icon"><use href="#i-arrow"/></svg></button><p class="sensitivity-once-note">Cal una passada addicional de PhoneticXeus. Després podràs canviar de perfil sense tornar a processar l’àudio.</p></div>
- <div id="sensitivity-controls" hidden>
-  <div class="profile-options" role="group" aria-label="Perfil de sensibilitat">
-   <button data-profile="conservative" aria-pressed="false"><span class="profile-option-heading"><strong>Conservador</strong><svg class="icon"><use href="#i-check"/></svg></span><span class="profile-option-description"></span></button>
-   <button data-profile="standard" class="active" aria-pressed="true"><span class="profile-option-heading"><strong>Estàndard</strong><svg class="icon"><use href="#i-check"/></svg></span><span class="profile-option-description"></span></button>
-   <button data-profile="exploratory" aria-pressed="false"><span class="profile-option-heading"><strong>Exploratori</strong><svg class="icon"><use href="#i-check"/></svg></span><span class="profile-option-description"></span></button>
-  </div>
-  <p id="profile-description" class="sr-only" aria-live="polite"></p>
-  <label class="compare-original"><input id="compare-original" type="checkbox" checked>Compara amb l’AFI original</label>
-  <p class="sensitivity-reading-note">El canvi de perfil no modifica el text escrit ni les correccions. Toca un so de la línia del perfil per veure’n les alternatives.</p>
-  <p id="sensitivity-mismatch" class="error-note" hidden>L’estàndard recalculat difereix de l’original conservat. Les dues versions es mostren separades.</p>
- </div>
- <p id="sensitivity-status" class="sensitivity-status" role="status"></p>
-</section>
-<dialog id="sessions-dialog" class="sessions-dialog"><div class="dialog-heading"><div><div class="eyebrow">EL TEU ESPAI</div><h2>Sessions guardades</h2></div><button class="circle-button" data-close="sessions-dialog" aria-label="Tanca sessions"><svg class="icon"><use href="#i-close"/></svg></button></div><p id="history-message" class="status-message" role="status" hidden></p><div id="history-list"></div></dialog>
-<dialog id="end-session-dialog" class="export-dialog"><div class="dialog-heading"><h2>Acaba la sessió</h2><button class="circle-button" data-close="end-session-dialog" aria-label="Tanca el diàleg de sessió"><svg class="icon"><use href="#i-close"/></svg></button></div><p id="end-session-description" class="small-note"></p><p id="end-session-error" class="error-note" hidden role="status"></p><button id="confirm-end-session" class="primary-button">Acaba la sessió</button></dialog>
-<dialog id="editor-dialog" class="editor-dialog"><div class="dialog-heading"><div><div class="eyebrow">REVISIÓ DE LA PRODUCCIÓ</div><h2>Un so, amb més detall.</h2></div><button class="circle-button" data-close="editor-dialog" aria-label="Tanca la revisió"><svg class="icon"><use href="#i-close"/></svg></button></div><p id="editor-sentence"></p><div id="editor-segments" class="editor-segments"></div><section id="segment-editor" hidden><div class="editor-detail-heading"><strong id="edit-title"></strong><button id="listen-word" class="quiet-button"><svg class="icon"><use href="#i-play"/></svg>Escolta</button></div><p id="edit-ipa" class="editor-ipa"></p><p id="edit-reason" class="small-note"></p><label class="edit-label">Grafia del fragment<input id="edit-spelling" type="text" autocomplete="off"></label><div class="editor-actions"><button id="reset-spelling" class="quiet-button">Recupera la proposta original</button><span id="edit-origin" class="small-note"></span></div></section><p id="reading-message" class="status-message" role="status"></p><div class="dialog-footer"><span>L’AFI original sempre es conserva.</span><button id="save-reading" class="primary-button">Desa les correccions<svg class="icon"><use href="#i-check"/></svg></button></div></dialog>
-<dialog id="export-dialog" class="export-dialog"><div class="dialog-heading"><h2>Exporta la sessió</h2><button class="circle-button" data-close="export-dialog" aria-label="Tanca exportació"><svg class="icon"><use href="#i-close"/></svg></button></div><p class="small-note">S’hi inclouen les correccions i l’exigència que tens seleccionades.</p><button data-export="text" class="export-choice"><strong>Text per frases</strong><span>Text i AFI · fitxer TXT</span><svg class="icon"><use href="#i-download"/></svg></button><button data-export="csv" class="export-choice"><strong>Taula de revisió</strong><span>Grafies, AFI i aproximacions · CSV</span><svg class="icon"><use href="#i-download"/></svg></button><button id="export-sensitivity" data-export="sensitivity-csv" class="export-choice" disabled><strong>Comparació fonètica</strong><span>Tres perfils i alternatives del model · CSV</span><svg class="icon"><use href="#i-download"/></svg></button><button data-export="json" class="export-choice"><strong>Sessió completa</strong><span>Sortides originals i dades de revisió · JSON</span><svg class="icon"><use href="#i-download"/></svg></button></dialog>
-<dialog id="alternatives-dialog" class="alternatives-dialog"><div class="dialog-heading"><div><div class="eyebrow">ALTERNATIVES FONÈTIQUES</div><h2 id="alternatives-title">Un so, diverses possibilitats.</h2></div><button class="circle-button" data-close="alternatives-dialog" aria-label="Tanca alternatives"><svg class="icon"><use href="#i-close"/></svg></button></div><div id="phonetic-comparison" class="phonetic-comparison"></div><p id="alternatives-status" class="small-note" role="status"></p><div id="alternative-list" class="alternative-list"></div><button id="listen-alternative" class="secondary-button"><svg class="icon"><use href="#i-play"/></svg>Escolta el context</button><p class="small-note">Candidats ordenats per preferència del model en l’instant seleccionat. No són transcripcions verificades.</p><details id="alternative-score-details"><summary>Veure puntuacions del model</summary><div id="alternative-scores"></div><p class="small-note">Puntuacions internes sense calibratge clínic; no són percentatges de correcció.</p></details></dialog>
-<audio id="source-player" preload="metadata"></audio><audio id="shared-player" preload="metadata"></audio>
-</body></html>
+<html lang="ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#f6f8f7" />
+    <meta
+      name="description"
+      content="Transcriu la parla en català i castellà. Escolta cada frase, contrasta l’AFI i revisa les grafies."
+    />
+    <title>Fonètica · Transcripció i revisió</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app-state.js" defer></script>
+    <script src="/waveform.js" defer></script>
+    <script src="/sensitivity.js" defer></script>
+    <script src="/reading.js" defer></script>
+    <script src="/player.js" defer></script>
+    <script src="/recorder.js" defer></script>
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <svg class="icon-defs" aria-hidden="true">
+      <defs>
+        <symbol id="i-wave" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4" /></symbol>
+        <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5" /></symbol>
+        <symbol id="i-play" viewBox="0 0 24 24"><path d="m9 5 11 7-11 7z" /></symbol>
+        <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
+        <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 17v4h16v-4" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6" /></symbol>
+        <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5M4 20l5-1L21 7l-5-5L4 14z" /></symbol>
+        <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></symbol>
+        <symbol id="i-headphones" viewBox="0 0 24 24">
+          <path d="M4 14v-3a8 8 0 0 1 16 0v3M4 12H2v8h5v-8zm16 0h2v8h-5v-8z" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24">
+          <rect x="9" y="2" width="6" height="13" rx="3" />
+          <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
+        </symbol>
+        <symbol id="i-folder" viewBox="0 0 24 24">
+          <path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 18l3-7h16l-3 9H5a2 2 0 0 1-2-2Z" />
+        </symbol>
+        <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2" /></symbol>
+        <symbol id="i-help" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.5c-1.1.7-1.4 1.1-1.4 2.5m0 3h.01" />
+        </symbol>
+        <symbol id="i-exit" viewBox="0 0 24 24">
+          <path d="M10 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h5m5-13 5 5-5 5m5-5H9" />
+        </symbol>
+        <symbol id="i-lock" viewBox="0 0 24 24">
+          <rect x="5" y="10" width="14" height="11" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+        </symbol>
+        <symbol id="i-language" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M2.5 12h19M12 2.5c-5.3 5-5.3 14 0 19 5.3-5 5.3-14 0-19Z" />
+        </symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="i-repeat" viewBox="0 0 24 24">
+          <path d="m15 2 4 4-4 4m4-4H8a5 5 0 0 0-5 5m6 11-4-4 4-4m-4 4h11a5 5 0 0 0 5-5" />
+        </symbol>
+        <symbol id="i-back" viewBox="0 0 24 24"><path d="M6 5v14l-2 0V5zm14 0L9 12l11 7z" /></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.8" />
+          <path d="m16 16 5 5" />
+        </symbol>
+        <symbol id="i-copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="2" />
+          <path d="M15 5V4a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h.5" />
+        </symbol>
+        <symbol id="i-sliders" viewBox="0 0 24 24">
+          <path d="M3 6h3m4 0h11M3 12h10m4 0h4M3 18h5m4 0h9" />
+          <circle cx="8" cy="6" r="2" />
+          <circle cx="15" cy="12" r="2" />
+          <circle cx="10" cy="18" r="2" />
+        </symbol>
+        <symbol id="i-stop" viewBox="0 0 24 24">
+          <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+        </symbol>
+        <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></symbol>
+        <symbol id="i-zoom" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.8" />
+          <path d="m16 16 5 5M7 10.5h7m-3.5-3.5v7" />
+        </symbol>
+        <symbol id="i-unzoom" viewBox="0 0 24 24">
+          <circle cx="10.5" cy="10.5" r="6.8" />
+          <path d="m16 16 5 5M7 10.5h7" />
+        </symbol>
+        <symbol id="i-fit" viewBox="0 0 24 24">
+          <path d="M4 5v14M20 5v14M8 12h8m-5-3-3 3 3 3m2-6 3 3-3 3" />
+        </symbol>
+        <symbol id="i-audio" viewBox="0 0 24 24">
+          <path
+            d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10l-7-7Zm0 0v7h7M8 14v2m3-4v6m3-5v4m3-3v2"
+          />
+        </symbol>
+        <symbol id="i-check-circle" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8 12 3 3 5-6" />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="M12 2 4 5v6q0 7 8 11 8-4 8-11V5zM8.5 11.5l2.5 2.6 5-5" />
+        </symbol>
+        <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6" /></symbol>
+        <symbol id="i-bookmark" viewBox="0 0 24 24">
+          <path d="M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z" />
+        </symbol>
+      </defs>
+    </svg>
+    <a class="skip" href="#main">Ves al contingut</a>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/" aria-label="Fonètica, inici"
+          ><span class="brand-mark"
+            ><svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg></span
+          >fonètica</a
+        >
+        <nav aria-label="Eines de la sessió">
+          <button id="sessions-button" class="quiet-button" aria-label="Historial de transcripcions">
+            <svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg><span>Historial</span
+            ><span id="running-dot" hidden></span>
+          </button>
+          <button id="help-button" class="quiet-button" aria-label="Ajuda">
+            <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg><span>Ajuda</span>
+          </button>
+          <div class="account" id="account" hidden>
+            <button id="end-session-button" class="quiet-button" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-exit"></use></svg
+              ><span id="end-session-label">Acaba la sessió</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+    </header>
+    <main id="main" class="workspace">
+      <div class="page-heading">
+        <div>
+          <h1>Transcripció fonètica</h1>
+          <p id="intro">Escolta la veu, compara els sons i revisa el text frase a frase.</p>
+        </div>
+        <label class="language-label"
+          ><span>Llengua de l’àudio</span
+          ><span class="select-wrap"
+            ><svg class="icon" aria-hidden="true"><use href="#i-language"></use></svg
+            ><select id="language">
+              <option value="ca">Català</option>
+              <option value="es">Castellà</option></select
+            ><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg></span
+        ></label>
+      </div>
+      <aside id="service-state" class="notice" hidden>
+        <span class="spinner" id="setup-spinner"></span>
+        <div>
+          <p id="service-state-message" role="status"></p>
+          <progress id="setup-progress" aria-label="Descàrrega dels models" max="100" hidden></progress>
+        </div>
+        <button id="retry-service" class="quiet-button" type="button">Torna-ho a comprovar</button>
+      </aside>
+      <div id="online-note" hidden class="notice warning">
+        <p>
+          En transcriure, s’enviarà el fragment seleccionat a OpenAI per obtenir el text. Pot tenir un cost.
+          L’AFI es calcula al servidor.
+        </p>
+      </div>
+      <section class="audio-card" id="audio-card" aria-label="Àudio de treball">
+        <input
+          id="audio-file"
+          type="file"
+          hidden
+          accept="audio/*,video/mp4,video/webm,.opus,.ogg,.m4a,.flac,.aif,.aiff"
+          aria-label="Carrega un àudio"
+        />
+        <div id="drop-zone" class="drop-zone">
+          <div class="wave-art" aria-hidden="true">
+            <svg id="welcome-wave" viewBox="0 0 660 98" fill="none" preserveAspectRatio="xMidYMid meet"></svg
+            ><span class="upload-mark"
+              ><svg class="icon" aria-hidden="true"><use href="#i-upload"></use></svg
+            ></span>
+          </div>
+          <h2>Arrossega un àudio aquí</h2>
+          <p class="format-note">WAV, MP3, M4A, OGG, OPUS i altres formats · fins a 1 GB</p>
+          <div class="upload-actions">
+            <button id="choose-file" class="primary-button">
+              <svg class="icon" aria-hidden="true"><use href="#i-folder"></use></svg> Selecciona un fitxer
+            </button>
+            <button id="record-button" class="secondary-button" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg> Enregistra
+            </button>
+          </div>
+        </div>
+        <div class="sample-row" id="sample-row" hidden>
+          <span class="sample-icon"
+            ><svg class="icon" aria-hidden="true"><use href="#i-headphones"></use></svg></span
+          ><span
+            ><strong>Prova-ho amb un exemple</strong
+            ><small id="sample-caption">Mostra de veu sintètica en català</small></span
+          >
+          <button id="use-sample" class="quiet-button">
+            Carrega l’exemple <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+          </button>
+        </div>
+        <div id="upload-progress" class="upload-progress" hidden>
+          <span class="spinner"></span><strong id="upload-status" role="status">Carregant l’àudio…</strong
+          ><progress id="upload-meter" aria-label="Càrrega del fitxer" max="100"></progress
+          ><button id="cancel-upload" class="quiet-button">Cancel·la</button>
+        </div>
+        <div id="wave-workspace" hidden>
+          <div class="file-heading">
+            <span class="file-icon"
+              ><svg class="icon" aria-hidden="true"><use href="#i-audio"></use></svg
+            ></span>
+            <div class="file-name-wrap">
+              <h2 id="source-name"></h2>
+              <p>
+                <span id="source-duration"></span><span aria-hidden="true"> · </span
+                ><span id="source-detail"></span>
+              </p>
+            </div>
+            <button id="replace-file" class="quiet-button">
+              <svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg> Canvia l’àudio
+            </button>
+          </div>
+          <div class="wave-toolbar">
+            <span class="selection-badge"
+              ><svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg>
+              <span id="selection-caption">Fragment seleccionat</span></span
+            >
+            <div class="zoom-controls">
+              <button id="zoom-out" aria-label="Allunya les ones" title="Allunya">
+                <svg class="icon" aria-hidden="true"><use href="#i-unzoom"></use></svg></button
+              ><button id="zoom-in" aria-label="Apropa les ones" title="Apropa">
+                <svg class="icon" aria-hidden="true"><use href="#i-zoom"></use></svg></button
+              ><button id="fit-selection" title="Ajusta les ones al fragment" aria-label="Ajusta al fragment">
+                <svg class="icon" aria-hidden="true"><use href="#i-fit"></use></svg
+                ><span>Ajusta</span></button
+              ><button id="select-all">Tot l’àudio</button>
+            </div>
+          </div>
+          <div id="wave-region" class="wave-region" aria-label="Forma d’ona i selecció del fragment">
+            <canvas id="wave-canvas" aria-label="Forma d’ona de l’àudio"></canvas>
+            <div id="selection-shade" class="selection-shade"></div>
+            <button
+              id="handle-start"
+              class="wave-handle start-handle"
+              role="slider"
+              aria-label="Inici del fragment"
+              aria-valuemin="0"
+              aria-valuenow="0"
+              aria-valuemax="0"
+            >
+              <span></span></button
+            ><button
+              id="handle-end"
+              class="wave-handle end-handle"
+              role="slider"
+              aria-label="Final del fragment"
+              aria-valuemin="0"
+              aria-valuenow="0"
+              aria-valuemax="0"
+            >
+              <span></span>
+            </button>
+            <div id="wave-cursor" class="wave-cursor" hidden></div>
+          </div>
+          <div id="wave-ruler" class="wave-ruler" aria-hidden="true"></div>
+          <label id="pan-wrap" class="pan-wrap" hidden
+            ><span>Desplaça la vista</span
+            ><input
+              id="wave-pan"
+              type="range"
+              min="0"
+              max="1000"
+              value="0"
+              aria-label="Desplaçament de la forma d’ona"
+          /></label>
+
+          <div class="selection-footer">
+            <div class="player-controls">
+              <button
+                id="global-play"
+                class="dock-play"
+                aria-label="Reprodueix o pausa"
+                title="Reprodueix o pausa (espai)"
+                disabled
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg>
+              </button>
+              <div class="player-counter">
+                <span id="play-label" class="sr-only">Escolta el fragment</span
+                ><span id="play-time">00:00</span>
+              </div>
+              <button
+                id="preview-selection"
+                class="icon-button"
+                title="Torna a l’inici de la selecció"
+                aria-label="Escolta des de l’inici de la selecció"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg>
+              </button>
+              <button
+                id="loop"
+                class="icon-button"
+                title="Repeteix el fragment o la frase"
+                aria-label="Repeteix el fragment o la frase"
+                aria-pressed="false"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-repeat"></use></svg>
+              </button>
+              <select id="playback-speed" aria-label="Velocitat d’escolta">
+                <option value="0.5">0,5×</option>
+                <option value="0.75">0,75×</option>
+                <option value="1" selected>1×</option>
+                <option value="1.25">1,25×</option>
+                <option value="1.5">1,5×</option>
+                <option value="2">2×</option>
+              </select>
+            </div>
+            <div class="range-fields">
+              <label
+                >Inici<input
+                  id="range-start"
+                  type="text"
+                  inputmode="decimal"
+                  value="00:00.0"
+                  aria-label="Temps d’inici" /></label
+              ><span aria-hidden="true">→</span
+              ><label
+                >Final<input
+                  id="range-end"
+                  type="text"
+                  inputmode="decimal"
+                  value="00:00.0"
+                  aria-label="Temps final"
+              /></label>
+            </div>
+          </div>
+          <div class="processing-row">
+            <p id="selection-help">Mou els tiradors o edita els temps per ajustar la selecció.</p>
+            <span id="process-hint"></span
+            ><button id="process" class="primary-button" disabled>
+              Transcriu el fragment <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+      <p id="form-message" class="error-note" role="alert" hidden></p>
+      <div id="deployment-note" class="storage-info" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> <span id="storage-note"></span>
+      </div>
+      <section id="results" class="results-section" aria-label="Transcripció" hidden>
+        <div id="processing-state" class="processing-state" hidden>
+          <div class="progress-header">
+            <span class="spinner"></span>
+            <div>
+              <h2 id="progress-title" aria-live="polite">Preparant la transcripció</h2>
+              <p id="progress-detail"></p>
+            </div>
+            <button id="cancel-job" class="secondary-button">
+              <svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg> Atura
+            </button>
+          </div>
+          <progress id="process-meter" max="100" aria-label="Progrés de la transcripció"></progress>
+          <div class="progress-tracks" id="progress-tracks">
+            <div>
+              <strong
+                ><svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg> Sons · AFI</strong
+              ><span id="phoneticxeus-progress">En espera</span>
+              <p id="phoneticxeus-preview" class="ipa" dir="auto" hidden></p>
+            </div>
+            <div>
+              <strong
+                ><svg class="icon" aria-hidden="true"><use href="#i-edit"></use></svg> Paraules</strong
+              ><span id="whisper-progress">En espera</span>
+              <p id="whisper-preview" hidden></p>
+            </div>
+          </div>
+          <p class="small-note" id="progress-footer">
+            Pots recuperar aquesta tasca des de l’historial si tanques la pestanya.
+          </p>
+        </div>
+        <p id="result-error" class="error-note" role="alert" hidden></p>
+        <div id="result-empty" class="result-empty" hidden>
+          <h2 id="empty-title"></h2>
+          <p id="empty-message"></p>
+        </div>
+        <div id="result-workspace" hidden>
+          <div class="results-heading">
+            <div>
+              <h2>Transcripció</h2>
+              <p id="result-meta"></p>
+            </div>
+            <div class="result-actions">
+              <span id="save-state" class="save-state" role="status"></span>
+              <button
+                id="play-reading"
+                class="secondary-button"
+                aria-label="Escolta tota la transcripció"
+                aria-pressed="false"
+                title="Escolta tota la transcripció"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg
+                ><span>Escolta-ho tot</span>
+              </button>
+              <button
+                id="copy-button"
+                class="icon-button"
+                title="Copia el text i l’AFI"
+                aria-label="Copia el text i l’AFI"
+              >
+                <svg class="icon" aria-hidden="true"><use href="#i-copy"></use></svg>
+              </button>
+              <button id="export-button" class="primary-button" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg> Exporta
+              </button>
+            </div>
+          </div>
+          <div id="reading-toolbar" class="reading-toolbar">
+            <div class="view-tabs" role="group" aria-label="Vista del text">
+              <button id="view-produced" class="active" aria-pressed="true">Producció</button
+              ><button id="view-interpreted" aria-pressed="false">Text interpretat</button>
+            </div>
+            <div class="strictness">
+              <label for="strictness"
+                >Exigència <output id="strictness-value" for="strictness">60</output></label
+              ><input
+                id="strictness"
+                type="range"
+                min="0"
+                max="100"
+                step="1"
+                value="60"
+                disabled
+                aria-describedby="marked-count"
+              />
+            </div>
+            <button
+              id="sensitivity-button"
+              class="secondary-button"
+              aria-controls="sensitivity-panel"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+              disabled
+            >
+              <svg class="icon" aria-hidden="true"><use href="#i-sliders"></use></svg>
+              <span>Perfil <strong id="sensitivity-current">Estàndard</strong></span
+              ><svg class="icon" aria-hidden="true"><use href="#i-down"></use></svg>
+            </button>
+          </div>
+          <div id="review-tools" class="review-tools">
+            <label class="search"
+              ><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg>
+              <input
+                type="search"
+                id="search-reading"
+                placeholder="Cerca text o AFI"
+                aria-label="Cerca a la transcripció"
+            /></label>
+            <button id="only-marked" class="quiet-button" aria-pressed="false">
+              <span class="legend-swatch"></span><span id="marked-count">Aproximacions</span>
+            </button>
+            <button id="only-pending" class="quiet-button" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="#i-check-circle"></use></svg>
+              <span id="review-count">Pendents</span>
+            </button>
+          </div>
+          <p id="synthetic-note" class="small-note" hidden>Mostra generada amb veu sintètica.</p>
+          <p id="filter-info" class="small-note" role="status" hidden></p>
+          <div id="sentences" class="sentences"></div>
+          <button id="show-more" class="secondary-button" hidden>Mostra més frases</button>
+          <div id="legacy" class="legacy-note" hidden>
+            <p>Aquesta sessió encara no té lectura per frases.</p>
+            <button id="enrich" class="secondary-button">
+              Prepara una lectura nova <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+            </button>
+          </div>
+          <p id="result-footnote" class="result-footnote" hidden>
+            <span class="legend-swatch"></span>El taronja indica una aproximació d’escriptura. Revisa-la amb
+            el llapis. Toca un símbol de l’AFI per comparar-ne els sons.
+          </p>
+        </div>
+      </section>
+      <section id="recent" hidden class="recent">
+        <div class="section-title">
+          <h2>Transcripcions recents</h2>
+          <button id="open-recent" class="quiet-button">
+            Veure-les totes <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+          </button>
+        </div>
+        <div id="recent-list"></div>
+      </section>
+      <footer class="page-footer">
+        <span id="processing-summary">Propostes de transcripció per revisar</span
+        ><span class="local-badge"
+          ><span id="state-dot"></span><span id="processing-location">Connectant…</span></span
+        >
+      </footer>
+    </main>
+    <dialog id="sensitivity-panel" class="sensitivity-panel" aria-labelledby="sensitivity-title">
+      <div class="sensitivity-heading">
+        <div>
+          <div class="sensitivity-title-row">
+            <h3 id="sensitivity-title">Perfil fonètic</h3>
+            <span class="experimental-badge">Experimental</span>
+          </div>
+          <span class="sensitivity-caption">Compara les emissions amb l’AFI original</span>
+        </div>
+        <button id="close-sensitivity" class="circle-button" aria-label="Tanca la sensibilitat fonètica">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div id="sensitivity-missing">
+        <p id="sensitivity-prepare-message">
+          Aquesta sessió encara no té guardades les puntuacions alternatives.
+        </p>
+        <button id="prepare-sensitivity" class="secondary-button">
+          Prepara els perfils una vegada<svg class="icon"><use href="#i-arrow" /></svg>
+        </button>
+        <p class="sensitivity-once-note">
+          Cal una passada addicional de PhoneticXeus. Després podràs canviar de perfil sense tornar a
+          processar l’àudio.
+        </p>
+      </div>
+      <div id="sensitivity-controls" hidden>
+        <div class="profile-options" role="group" aria-label="Perfil de sensibilitat">
+          <button data-profile="conservative" aria-pressed="false">
+            <span class="profile-option-heading"
+              ><strong>Conservador</strong><svg class="icon"><use href="#i-check" /></svg></span
+            ><span class="profile-option-description"></span>
+          </button>
+          <button data-profile="standard" class="active" aria-pressed="true">
+            <span class="profile-option-heading"
+              ><strong>Estàndard</strong><svg class="icon"><use href="#i-check" /></svg></span
+            ><span class="profile-option-description"></span>
+          </button>
+          <button data-profile="exploratory" aria-pressed="false">
+            <span class="profile-option-heading"
+              ><strong>Exploratori</strong><svg class="icon"><use href="#i-check" /></svg></span
+            ><span class="profile-option-description"></span>
+          </button>
+        </div>
+        <p id="profile-description" class="sr-only" aria-live="polite"></p>
+        <label class="compare-original"
+          ><input id="compare-original" type="checkbox" checked />Compara amb l’AFI original</label
+        >
+        <p class="sensitivity-reading-note">
+          El canvi de perfil no modifica el text escrit ni les correccions. Toca un so de la línia del perfil
+          per veure’n les alternatives.
+        </p>
+        <p id="sensitivity-mismatch" class="error-note" hidden>
+          L’estàndard recalculat difereix de l’original conservat. Les dues versions es mostren separades.
+        </p>
+      </div>
+      <p id="sensitivity-status" class="sensitivity-status" role="status"></p>
+    </dialog>
+    <dialog id="sessions-dialog" class="sessions-dialog" aria-labelledby="sessions-dialog-title">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow">SESSIONS</div>
+          <h2 id="sessions-dialog-title">Historial de transcripcions</h2>
+        </div>
+        <button class="circle-button" data-close="sessions-dialog" aria-label="Tanca sessions">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <label class="search"
+        ><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg
+        ><input
+          id="search-history"
+          type="search"
+          placeholder="Cerca per fitxer"
+          aria-label="Cerca per fitxer"
+      /></label>
+      <p id="history-message" class="status-message" role="status" hidden></p>
+      <div id="history-list"></div>
+    </dialog>
+    <dialog id="end-session-dialog" class="export-dialog" aria-labelledby="end-session-dialog-title">
+      <div class="dialog-heading">
+        <h2 id="end-session-dialog-title">Acaba la sessió</h2>
+        <button class="circle-button" data-close="end-session-dialog" aria-label="Tanca el diàleg de sessió">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p id="end-session-description" class="small-note"></p>
+      <p id="end-session-error" class="error-note" hidden role="status"></p>
+      <button id="confirm-end-session" class="primary-button">Acaba la sessió</button>
+    </dialog>
+    <dialog id="editor-dialog" class="editor-dialog" aria-labelledby="editor-dialog-title">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow">REVISIÓ DE LA PRODUCCIÓ</div>
+          <h2 id="editor-dialog-title">Revisa les grafies</h2>
+        </div>
+        <button class="circle-button" data-close="editor-dialog" aria-label="Tanca la revisió">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p id="editor-sentence"></p>
+      <p class="small-note">Tria una grafia per editar-la o escoltar la paraula.</p>
+      <div id="editor-segments" class="editor-segments"></div>
+      <section id="segment-editor" hidden>
+        <div class="editor-detail-heading">
+          <strong id="edit-title"></strong
+          ><button id="listen-word" class="quiet-button">
+            <svg class="icon"><use href="#i-play" /></svg>Escolta
+          </button>
+        </div>
+        <p id="edit-ipa" class="editor-ipa"></p>
+        <p id="edit-reason" class="small-note"></p>
+        <label class="edit-label"
+          >Grafia del fragment<input id="edit-spelling" maxlength="300" type="text" autocomplete="off"
+        /></label>
+        <div class="editor-actions">
+          <button id="reset-spelling" class="quiet-button">Recupera la proposta original</button
+          ><span id="edit-origin" class="small-note"></span>
+        </div>
+      </section>
+      <p id="reading-message" class="status-message" role="status"></p>
+      <div class="dialog-footer">
+        <span>L’AFI original sempre es conserva.</span
+        ><button id="save-reading" class="primary-button">
+          Desa les correccions<svg class="icon"><use href="#i-check" /></svg>
+        </button>
+      </div>
+    </dialog>
+    <dialog id="export-dialog" class="export-dialog" aria-labelledby="export-dialog-title">
+      <div class="dialog-heading">
+        <h2 id="export-dialog-title">Exporta la sessió</h2>
+        <button class="circle-button" data-close="export-dialog" aria-label="Tanca exportació">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <p class="small-note">
+        El text i els subtítols segueixen la vista seleccionada. El JSON inclou totes les dades de revisió.
+      </p>
+      <p id="export-message" class="error-note" hidden role="alert"></p>
+      <button data-export="text" class="export-choice">
+        <strong>Text per frases</strong><span>Text i AFI · fitxer TXT</span
+        ><svg class="icon"><use href="#i-download" /></svg></button
+      ><button data-export="srt" class="export-choice">
+        <strong>Subtítols</strong><span>Temps de l’àudio original · SRT</span
+        ><svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg></button
+      ><button data-export="csv" class="export-choice">
+        <strong>Taula de revisió</strong><span>Grafies, AFI i aproximacions · CSV</span
+        ><svg class="icon"><use href="#i-download" /></svg></button
+      ><button id="export-sensitivity" data-export="sensitivity-csv" class="export-choice" disabled>
+        <strong>Comparació fonètica</strong><span>Tres perfils i alternatives del model · CSV</span
+        ><svg class="icon"><use href="#i-download" /></svg></button
+      ><button data-export="json" class="export-choice">
+        <strong>Sessió completa</strong><span>Sortides originals i dades de revisió · JSON</span
+        ><svg class="icon"><use href="#i-download" /></svg>
+      </button>
+    </dialog>
+    <dialog id="alternatives-dialog" aria-labelledby="alternatives-title" class="alternatives-dialog">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow">ALTERNATIVES FONÈTIQUES</div>
+          <h2 id="alternatives-title">Un so, diverses possibilitats.</h2>
+        </div>
+        <button class="circle-button" data-close="alternatives-dialog" aria-label="Tanca alternatives">
+          <svg class="icon"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <div id="phonetic-comparison" class="phonetic-comparison"></div>
+      <p id="alternatives-status" class="small-note" role="status"></p>
+      <div id="alternative-list" class="alternative-list"></div>
+      <button id="listen-alternative" class="secondary-button">
+        <svg class="icon"><use href="#i-play" /></svg>Escolta el context
+      </button>
+      <p class="small-note">
+        Candidats ordenats per preferència del model en l’instant seleccionat. No són transcripcions
+        verificades.
+      </p>
+      <details id="alternative-score-details">
+        <summary>Veure puntuacions del model</summary>
+        <div id="alternative-scores"></div>
+        <p class="small-note">
+          Puntuacions internes sense calibratge clínic; no són percentatges de correcció.
+        </p>
+      </details>
+    </dialog>
+
+    <dialog id="help-dialog" aria-labelledby="help-title">
+      <div class="dialog-heading">
+        <h2 id="help-title">Com funciona Fonètica</h2>
+        <button class="circle-button" data-close="help-dialog" aria-label="Tanca l’ajuda">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <ol class="guide">
+        <li>
+          <strong>Tria una llengua i un àudio.</strong> Carrega un fitxer, enregistra la veu o prova
+          l’exemple. La llengua orienta Whisper i les grafies.
+        </li>
+        <li>
+          <strong>Delimita el fragment.</strong> Mou els tiradors o escriu els temps. Amb els tiradors
+          seleccionats, les fletxes mouen el límit 0,1 s. Amb Maj, el mouen 1 s.
+        </li>
+        <li>
+          <strong>Contrasta el text amb els sons.</strong> «Producció» aproxima la pronunciació amb lletres.
+          «Text interpretat» mostra les paraules de Whisper. L’alfabet fonètic internacional (AFI) conserva
+          els sons de PhoneticXeus.
+        </li>
+        <li>
+          <strong>Revisa cada frase.</strong> Amb «Escolta-ho tot» pots seguir el text al ritme de l’àudio.
+          També pots escoltar una sola frase, tocar un so per veure alternatives i editar les grafies amb el
+          llapis. L’exigència només canvia quines aproximacions es ressalten.
+        </li>
+        <li>
+          <strong>Exporta abans de sortir.</strong> Pots descarregar text, subtítols, taules i la sessió en
+          JSON. En mode temporal l’historial caduca per inactivitat.
+        </li>
+      </ol>
+      <p class="small-note">
+        Les propostes, els perfils i els temps són orientatius. No permeten fer diagnòstics. Revisa sempre
+        l’àudio original.
+      </p>
+      <p class="shortcuts"><kbd>Espai</kbd> Reprodueix o pausa <kbd>/</kbd> Cerca <kbd>Esc</kbd> Tanca</p>
+      <p id="version-info" class="small-note"></p>
+    </dialog>
+    <dialog id="record-dialog" aria-labelledby="record-title">
+      <div class="dialog-heading">
+        <h2 id="record-title">Enregistra la veu</h2>
+        <button class="circle-button" id="record-close" aria-label="Tanca la gravació">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <div class="recorder-display">
+        <span id="record-clock">00:00</span>
+        <p id="record-info" role="status"></p>
+        <audio id="record-player" controls hidden></audio>
+      </div>
+      <p class="small-note">La gravació es queda al navegador fins que premis «Utilitza l’àudio».</p>
+      <div class="dialog-footer">
+        <button id="record-retry" class="quiet-button" hidden>Repeteix</button
+        ><button id="record-stop" class="primary-button" hidden>
+          <svg class="icon" aria-hidden="true"><use href="#i-stop"></use></svg> Atura</button
+        ><button id="record-use" class="primary-button" hidden>
+          Utilitza l’àudio <svg class="icon" aria-hidden="true"><use href="#i-arrow"></use></svg>
+        </button>
+      </div>
+    </dialog>
+    <div id="toast" class="toast" role="status" hidden></div>
+    <audio id="source-player" preload="metadata"></audio><audio id="shared-player" preload="metadata"></audio>
+  </body>
+</html>

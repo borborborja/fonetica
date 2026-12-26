@@ -31,6 +31,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Match release tag to application version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$GITHUB_REF_NAME" = "v$(python3 -c 'from settings import APP_VERSION; print(APP_VERSION)')"
+
       - name: Check browser state and file-size regressions
         run: node --test test_app_state.cjs
 
@@ -78,10 +84,34 @@ jobs:
           COMPOSE_PROFILES=persistent docker compose config --quiet
           rm .env
 
+      - name: Exercise the temporal CPU deployment with real local models
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 30
+        run: |
+          set -euo pipefail
+          cleanup() {
+            if [[ $? -ne 0 ]]; then docker logs fonetica-smoke; fi
+            docker rm --force fonetica-smoke
+          }
+          docker run --detach --init --name fonetica-smoke \
+            --publish 127.0.0.1:18765:8765 --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /sessions:rw,noexec,nosuid,size=1g,uid=1000,gid=1000,mode=0700 \
+            --env PROVA_FONETICA_MODE=ephemeral --env PROVA_FONETICA_DATA=/sessions \
+            --env PUBLIC_URL=http://127.0.0.1:18765 --env WHISPER_PROVIDER=local \
+            "$TEST_IMAGE"
+          trap cleanup EXIT
+          python3 ci/inference_smoke.py 18765
+          docker exec fonetica-smoke espeak-ng -v ca -s 150 -w /sessions/mic.wav 'Bon dia, com estàs?'
+          export FONETICA_FAKE_MIC="$RUNNER_TEMP/mic.wav"
+          docker cp fonetica-smoke:/sessions/mic.wav "$FONETICA_FAKE_MIC"
+          npm install --prefix "$RUNNER_TEMP/ui" --ignore-scripts --no-audit --no-fund playwright@1.64.1
+          export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
+          "$NODE_PATH/.bin/playwright" install --only-shell chromium
+          node ci/browser.cjs http://127.0.0.1:18765 chromium
+
       - name: Export the exact tested image
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           docker save "$TEST_IMAGE" | zstd -T0 -3 -o /tmp/fonetica-image.tar.zst
 
       - name: Transfer the tested release image
@@ -153,12 +183,17 @@ jobs:
           done
           (
             cd dist
-            sha256sum compose.yaml env.example DESPLEGAMENT.md IMAGE-DIGEST.txt "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
+            sha256sum compose.yaml env.example DESPLEGAMENT.md IMAGE-DIGEST.txt LICENSE THIRD_PARTY_NOTICES.md "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
           )
           cat > dist/RELEASE_NOTES.md <<EOF
-          Fonètica $GITHUB_REF_NAME: revisió de parla en català i castellà amb AFI original, tres perfils fonètics i escriptura assistida.
+          Fonètica $GITHUB_REF_NAME permet transcriure i revisar la parla en català i castellà.
 
-          Imatge pública per a Linux amd64 (CPU):
+          - Els dos models locals comparteixen el mateix àudio. El servidor ajusta els fils a la CPU disponible, pot treballar en paral·lel i reutilitza els models entre fragments.
+          - Pots veure la descàrrega inicial, seguir el progrés de cada model, aturar una tasca i recuperar-la des de l’historial si perds la connexió.
+          - La interfície incorpora gravació amb previsualització, exemples de veu sintètica, selecció d’àudio, cerca de text i AFI, revisió per frases i subtítols SRT.
+          - S’ha corregit la lectura prematura de resultats i la càrrega d’eSpeak en sessions temporals amb la protecció \`noexec\` activa.
+
+          Per instal·lar la imatge pública de CPU en Linux amd64
 
           \`\`\`sh
           docker pull $IMAGE:$GITHUB_REF_NAME
@@ -166,11 +201,13 @@ jobs:
 
           Digest verificable: \`$DIGEST\`.
 
-          La imatge s'ha construït i provat a GitHub Actions. Les proves no executen inferència completa ni fan peticions reals a OpenAI. Els pesos de PhoneticXeus i Whisper es descarreguen al primer inici, fora de la imatge.
+          GitHub Actions prova aquesta mateixa imatge amb veus sintètiques en català i castellà, inferència local completa i Chromium. Els pesos es descarreguen al primer inici i queden fora de la imatge.
+
+          **Actualització.** El motor automàtic de Docker utilitza faster-whisper per als models tiny, base i small. El text de suport pot variar. Per mantenir els fitxers .pt anteriors, indica \`WHISPER_ENGINE=original\` al fitxer \`.env\`. Desa les exportacions temporals abans de recrear el contenidor.
 
           El mode per defecte és temporal i sense inici de sessió. El mode persistent necessita credencials. Whisper pot ser local o en línia amb una clau definida al servidor.
 
-          Consulta DESPLEGAMENT.md per a la conservació de dades, la configuració i les llicències dels models. PhoneticXeus manté la seva llicència CC BY-NC-SA 4.0; els seus pesos no es redistribueixen en aquesta release.
+          Consulta DESPLEGAMENT.md per a la conservació de dades, la configuració i les llicències dels models. PhoneticXeus manté la seva llicència CC BY-NC-SA 4.0. Els seus pesos no es redistribueixen en aquesta versió.
           EOF
 
       - name: Create or update the public release

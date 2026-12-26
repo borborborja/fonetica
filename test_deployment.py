@@ -1,20 +1,22 @@
 """Auth, recording ownership and temporary-data lifecycle, without inference."""
+
 import hashlib
-import json
 import os
-from concurrent.futures import Future
-from pathlib import Path
 import tempfile
 import time
 import unittest
+from concurrent.futures import Future
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 
 import compare
+import download_models
 import server
 from deployment import SessionStore, owner_digest
 from sensitivity import SCHEMA, _read_data, decode_profiles, load_data
+from settings import XEUS_REVISION
 
 
 class DeploymentTests(unittest.TestCase):
@@ -27,23 +29,43 @@ class DeploymentTests(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.results, self.sources, self.models = [self.root / name for name in ['resultats', 'sources', 'models']]
+        self.results, self.sources, self.models = [
+            self.root / name for name in ['resultats', 'sources', 'models']
+        ]
         for path in [self.results, self.sources, self.models / 'whisper', self.models / 'phoneticxeus']:
             path.mkdir(parents=True)
         (self.models / 'whisper' / 'small.pt').write_bytes(b'test placeholder; never loaded')
-        (self.models / 'phoneticxeus' / 'model.safetensors').write_bytes(b'test placeholder; never loaded')
+        xeus = self.models / 'phoneticxeus'
+        (xeus / 'model.safetensors').write_bytes(b'test placeholder; never loaded')
+        (xeus / 'REVISION').write_text(XEUS_REVISION)
+        for file in download_models.XEUS_FILES:
+            (xeus / file).parent.mkdir(exist_ok=True, parents=True)
+            (xeus / file).write_text('fixture')
+
         self.counter = 0
         self.pool = MagicMock()
-        self.pool._work_queue.qsize.return_value = 0
+
         def finished_future(*args, **kwargs):
             future = Future()
             future.set_result(None)
             return future
+
         self.pool.submit.side_effect = finished_future
         changes = [
-            patch.dict(os.environ, {'PUBLIC_URL': self.origin, 'WHISPER_PROVIDER': 'local',
-                'APP_USERNAME': self.username, 'APP_PASSWORD': self.password,
-                'APP_SECRET_KEY': self.app_secret, 'OPENAI_API_KEY': 'test-key-never-expose'}),
+            patch.dict(
+                os.environ,
+                {
+                    'PUBLIC_URL': self.origin,
+                    'WHISPER_PROVIDER': 'local',
+                    'WHISPER_ENGINE': 'original',
+                    'FONETICA_SETUP_MODELS': '0',
+                    'APP_USERNAME': self.username,
+                    'APP_PASSWORD': self.password,
+                    'APP_SECRET_KEY': self.app_secret,
+                    'OPENAI_API_KEY': 'test-key-never-expose',
+                },
+            ),
+            patch.object(download_models, 'XEUS_BYTES', len(b'test placeholder; never loaded')),
             patch.object(server, 'RESULTS', self.results),
             patch.object(server, 'SOURCES', self.sources),
             patch.object(server, 'MODELS', self.models),
@@ -58,16 +80,22 @@ class DeploymentTests(unittest.TestCase):
 
     def app(self, mode='ephemeral', policy=None):
         policy = policy or SessionStore(mode, self.root / 'data', self.results, self.sources, ttl=60)
-        app = server.create_app({'TESTING': True, 'SECRET_KEY': self.app_secret,
-                                 'STORAGE_MODE': mode, 'SESSION_STORE': policy})
+        app = server.create_app(
+            {'TESTING': True, 'SECRET_KEY': self.app_secret, 'STORAGE_MODE': mode, 'SESSION_STORE': policy}
+        )
         return app, policy
 
     def get(self, client, path, **options):
         return client.get(path, base_url=self.origin, **options)
 
     def post(self, client, path, data=None, origin=None, **options):
-        return client.post(path, base_url=self.origin, json={} if data is None else data,
-                           headers={'X-Prova-Local': '1', 'Origin': self.origin if origin is None else origin}, **options)
+        return client.post(
+            path,
+            base_url=self.origin,
+            json={} if data is None else data,
+            headers={'X-Prova-Local': '1', 'Origin': self.origin if origin is None else origin},
+            **options,
+        )
 
     def owner(self, client):
         self.get(client, '/api/status')
@@ -79,9 +107,16 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(page.status_code, 200)
         with client.session_transaction(base_url=self.origin) as session:
             csrf = session['csrf']
-        return client.post('/login', base_url=self.origin,
-            data={'username': self.username, 'password': self.password if password is None else password, 'csrf': csrf},
-            headers={'Origin': self.origin})
+        return client.post(
+            '/login',
+            base_url=self.origin,
+            data={
+                'username': self.username,
+                'password': self.password if password is None else password,
+                'csrf': csrf,
+            },
+            headers={'Origin': self.origin},
+        )
 
     def fixture(self, policy, owner=None, status='completed'):
         """Small fake files exercise access checks and cleanup, never a model."""
@@ -93,27 +128,65 @@ class DeploymentTests(unittest.TestCase):
         source_folder.mkdir()
         audio = b'private test samples ' + str(self.counter).encode()
         digest = hashlib.sha256(audio).hexdigest()
-        for path in [job_folder / 'original.wav', job_folder / 'compartit.wav', source_folder / 'original.wav']:
+        for path in [
+            job_folder / 'original.wav',
+            job_folder / 'compartit.wav',
+            source_folder / 'original.wav',
+        ]:
             path.write_bytes(audio)
-        record = {'id': job, 'name': f'private-{self.counter}.wav', 'status': status,
-                  'stage': 'Preparada', 'created_at': '2026-11-20T12:00:00+00:00',
-                  'original_file': 'original.wav', 'source_sha256': digest,
-                  'clip': {'start_seconds': 0, 'end_seconds': 1},
-                  'metadata': {'language': 'ca', 'source_id': source},
-                  'audio': {'duration_seconds': 1, 'sha256': digest},
-                  'models': {'phoneticxeus': {'status': 'completed', 'ipa': 'pa'},
-                             'whisper': {'status': 'completed', 'text': 'pa', 'words': []}},
-                  'reading': {'language': 'ca', 'words': [{'id': 'w0', 'reference': 'pa',
-                      'start': 0, 'end': 1, 'units': [{'id': 'u0', 'ipa': 'pa', 'text': 'pa', 'loss': 0}]}]},
-                  'review': {}}
+        record = {
+            'id': job,
+            'name': f'private-{self.counter}.wav',
+            'status': status,
+            'stage': 'Preparada',
+            'created_at': '2026-11-20T12:00:00+00:00',
+            'original_file': 'original.wav',
+            'source_sha256': digest,
+            'clip': {'start_seconds': 0, 'end_seconds': 1},
+            'metadata': {'language': 'ca', 'source_id': source},
+            'audio': {'duration_seconds': 1, 'sha256': digest},
+            'models': {
+                'phoneticxeus': {'status': 'completed', 'ipa': 'pa'},
+                'whisper': {'status': 'completed', 'text': 'pa', 'words': []},
+            },
+            'reading': {
+                'language': 'ca',
+                'words': [
+                    {
+                        'id': 'w0',
+                        'reference': 'pa',
+                        'start': 0,
+                        'end': 1,
+                        'units': [{'id': 'u0', 'ipa': 'pa', 'text': 'pa', 'loss': 0}],
+                    }
+                ],
+            },
+            'review': {},
+        }
         compare.save(job_folder / 'resultat.json', record)
-        source_record = {'id': source, 'name': record['name'], 'file': 'original.wav',
-                         'duration': 1, 'waveform': {'peaks': [0, .1]}, 'bytes': len(audio),
-                         'audio_url': f'/api/sources/{source}/audio'}
+        source_record = {
+            'id': source,
+            'name': record['name'],
+            'file': 'original.wav',
+            'duration': 1,
+            'waveform': {'peaks': [0, 0.1]},
+            'bytes': len(audio),
+            'audio_url': f'/api/sources/{source}/audio',
+        }
         compare.save(source_folder / 'source.json', source_record)
-        profiles = decode_profiles(np.array([[0., 4.], [4., 0.]], dtype=np.float32), ['<blank>', 'p'], 0, .02)
-        compare.save(job_folder / 'sensibilitat.json', {'schema': SCHEMA, 'input_sha256': digest,
-            'profiles': profiles, 'baseline_matches_original': True, 'score_note': 'test scores'})
+        profiles = decode_profiles(
+            np.array([[0.0, 4.0], [4.0, 0.0]], dtype=np.float32), ['<blank>', 'p'], 0, 0.02
+        )
+        compare.save(
+            job_folder / 'sensibilitat.json',
+            {
+                'schema': SCHEMA,
+                'input_sha256': digest,
+                'profiles': profiles,
+                'baseline_matches_original': True,
+                'score_note': 'test scores',
+            },
+        )
         cache = job_folder / 'sensitivity-cache'
         cache.mkdir()
         (cache / 'chunk-00000.npz').write_bytes(b'private cached scores')
@@ -133,13 +206,20 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotEqual(owner_a, owner_b)
         self.assertEqual([r['id'] for r in self.get(a, '/api/jobs').json], [job_a])
         self.assertEqual([r['id'] for r in self.get(b, '/api/jobs').json], [job_b])
-        get_paths = [f'/api/jobs/{job_a}', f'/api/jobs/{job_a}/audio', f'/api/jobs/{job_a}/export',
-                     f'/api/jobs/{job_a}/csv', f'/api/jobs/{job_a}/reading-csv',
-                     f'/api/jobs/{job_a}/sensitivity-csv',
-                     f'/api/jobs/{job_a}/alternatives?profile=standard&event=c0e0',
-                     f'/api/sources/{source_a}', f'/api/sources/{source_a}/audio',
-                     f'/api/sources/{source_a}/waveform']
-        with patch.object(server, 'peaks', return_value={'peaks': [0, .1]}):
+        get_paths = [
+            f'/api/jobs/{job_a}',
+            f'/api/jobs/{job_a}/audio',
+            f'/api/jobs/{job_a}/export',
+            f'/api/jobs/{job_a}/progress',
+            f'/api/jobs/{job_a}/csv',
+            f'/api/jobs/{job_a}/reading-csv',
+            f'/api/jobs/{job_a}/sensitivity-csv',
+            f'/api/jobs/{job_a}/alternatives?profile=standard&event=c0e0',
+            f'/api/sources/{source_a}',
+            f'/api/sources/{source_a}/audio',
+            f'/api/sources/{source_a}/waveform',
+        ]
+        with patch.object(server, 'peaks', return_value={'peaks': [0, 0.1]}):
             for path in get_paths:
                 with self.subTest(path=path):
                     own, other = self.get(a, path), self.get(b, path)
@@ -155,13 +235,16 @@ class DeploymentTests(unittest.TestCase):
         owner_a, owner_b = self.owner(a), self.owner(b)
         job, source, _ = self.fixture(policy, owner_a)
         original = (self.results / job / 'resultat.json').read_bytes()
-        post_paths = [(f'/api/jobs/{job}/reading', {'language': 'ca', 'strictness': 60, 'overrides': {'u0': 'pa'}}),
-                      (f'/api/jobs/{job}/review', {'conclusion': 'foreign change'}),
-                      (f'/api/jobs/{job}/sensitivity-view', {'profile': 'standard', 'compare_original': True}),
-                      (f'/api/jobs/{job}/prepare-sensitivity', {}),
-                      (f'/api/jobs/{job}/enrich', {'language': 'ca'}),
-                      (f'/api/sources/from-job/{job}', {}),
-                      ('/api/jobs', {'source_id': source, 'language': 'ca', 'start': 0, 'end': 1})]
+        post_paths = [
+            (f'/api/jobs/{job}/cancel', {}),
+            (f'/api/jobs/{job}/reading', {'language': 'ca', 'strictness': 60, 'overrides': {'u0': 'pa'}}),
+            (f'/api/jobs/{job}/review', {'conclusion': 'foreign change'}),
+            (f'/api/jobs/{job}/sensitivity-view', {'profile': 'standard', 'compare_original': True}),
+            (f'/api/jobs/{job}/prepare-sensitivity', {}),
+            (f'/api/jobs/{job}/enrich', {'language': 'ca'}),
+            (f'/api/sources/from-job/{job}', {}),
+            ('/api/jobs', {'source_id': source, 'language': 'ca', 'start': 0, 'end': 1}),
+        ]
         for path, data in post_paths:
             with self.subTest(path=path):
                 self.assertIn(self.post(b, path, data).status_code, [400, 404])
@@ -190,11 +273,20 @@ class DeploymentTests(unittest.TestCase):
         job, _, _ = self.fixture(policy, owner)
         path = f'/api/jobs/{job}/review'
         self.assertEqual(self.post(client, path, {'conclusion': 'own review'}).status_code, 200)
-        self.assertEqual(self.post(client, path, {'conclusion': 'hostile'}, origin='https://other.example').status_code, 403)
-        self.assertEqual(compare.load(self.results / job / 'resultat.json')['review']['conclusion'], 'own review')
+        self.assertEqual(
+            self.post(client, path, {'conclusion': 'hostile'}, origin='https://other.example').status_code,
+            403,
+        )
+        self.assertEqual(
+            compare.load(self.results / job / 'resultat.json')['review']['conclusion'], 'own review'
+        )
         # An HTTPS reverse proxy may connect to the app using internal HTTP.
-        proxied = app.test_client().post('/api/session/end', base_url='http://internal:8765',
-                    json={}, headers={'X-Prova-Local': '1', 'Origin': self.origin})
+        proxied = app.test_client().post(
+            '/api/session/end',
+            base_url='http://internal:8765',
+            json={},
+            headers={'X-Prova-Local': '1', 'Origin': self.origin},
+        )
         self.assertEqual(proxied.status_code, 200)
 
     def test_anonymous_cookie_secure_http_only_and_status_never_exposes_secrets(self):
@@ -219,15 +311,27 @@ class DeploymentTests(unittest.TestCase):
         client = app.test_client()
         self.assertEqual(self.get(client, '/').status_code, 302)
         self.assertEqual(self.get(client, '/healthz').status_code, 200)
-        for path in ['/app.js', '/api/status', '/api/jobs', f'/api/jobs/{job}',
-                     f'/api/jobs/{job}/audio', f'/api/jobs/{job}/export',
-                     f'/api/jobs/{job}/alternatives?profile=standard&event=c0e0',
-                     f'/api/sources/{source}', f'/api/sources/{source}/audio']:
+        for path in [
+            '/app.js',
+            '/api/status',
+            '/api/jobs',
+            f'/api/jobs/{job}',
+            f'/api/jobs/{job}/audio',
+            f'/api/jobs/{job}/export',
+            f'/api/jobs/{job}/alternatives?profile=standard&event=c0e0',
+            f'/api/sources/{source}',
+            f'/api/sources/{source}/audio',
+        ]:
             with self.subTest(path=path):
                 self.assertEqual(self.get(client, path).status_code, 401)
         self.assertEqual(self.post(client, '/api/jobs', {'source_id': source}).status_code, 401)
         self.assertEqual(self.login(client).status_code, 302)
-        for path in ['/api/status', f'/api/jobs/{job}/audio', f'/api/jobs/{job}/export', f'/api/sources/{source}/audio']:
+        for path in [
+            '/api/status',
+            f'/api/jobs/{job}/audio',
+            f'/api/jobs/{job}/export',
+            f'/api/sources/{source}/audio',
+        ]:
             with self.subTest(authenticated=path):
                 response = self.get(client, path)
                 self.assertEqual(response.status_code, 200)
@@ -243,15 +347,26 @@ class DeploymentTests(unittest.TestCase):
         page = self.get(client, '/login')
         self.assertIn('Secure', page.headers['Set-Cookie'])
         self.assertIn('HttpOnly', page.headers['Set-Cookie'])
-        self.assertEqual(client.post('/login', base_url=self.origin,
-            data={'username': self.username, 'password': self.password, 'csrf': 'wrong'},
-            headers={'Origin': self.origin}).status_code, 403)
+        self.assertEqual(
+            client.post(
+                '/login',
+                base_url=self.origin,
+                data={'username': self.username, 'password': self.password, 'csrf': 'wrong'},
+                headers={'Origin': self.origin},
+            ).status_code,
+            403,
+        )
         self.assertEqual(self.login(client, password='wrong-password').status_code, 401)
         self.assertEqual(self.login(client).status_code, 302)
         self.assertEqual(self.get(client, '/api/status').status_code, 200)
 
     def test_persistent_mode_rejects_missing_password_or_signing_key(self):
-        for environment in [{'APP_PASSWORD': ''}, {'APP_PASSWORD': 'short'}, {'APP_SECRET_KEY': ''}, {'APP_SECRET_KEY': 'short'}]:
+        for environment in [
+            {'APP_PASSWORD': ''},
+            {'APP_PASSWORD': 'short'},
+            {'APP_SECRET_KEY': ''},
+            {'APP_SECRET_KEY': 'short'},
+        ]:
             with self.subTest(environment=list(environment)), patch.dict(os.environ, environment):
                 with self.assertRaises(ValueError):
                     self.app('persistent')
@@ -307,12 +422,19 @@ class DeploymentTests(unittest.TestCase):
         client = app.test_client()
         self.login(client)
         path = f'/api/jobs/{job}/reading'
-        self.assertEqual(self.post(client, path, {'language': 'ca', 'strictness': 85, 'overrides': {'u0': 'ba'}}).status_code, 200)
+        self.assertEqual(
+            self.post(
+                client, path, {'language': 'ca', 'strictness': 85, 'overrides': {'u0': 'ba'}}
+            ).status_code,
+            200,
+        )
         second_app, _ = self.app('persistent', policy)
         second_client = second_app.test_client()
         self.login(second_client)
         record = self.get(second_client, f'/api/jobs/{job}').json
-        self.assertEqual(record['reading_view'], {'language': 'ca', 'strictness': 85, 'overrides': {'u0': 'ba'}})
+        self.assertEqual(
+            record['reading_view'], {'language': 'ca', 'strictness': 85, 'overrides': {'u0': 'ba'}}
+        )
         self.assertTrue((self.sources / source / 'original.wav').exists())
 
     def test_end_session_deletes_only_current_owner_files(self):
@@ -362,6 +484,121 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn(owner, policy.leases)
         self.assertEqual(self.post(client, '/api/session/end').status_code, 200)
         self.assertFalse(record_path.exists())
+
+    def test_cancelled_and_running_tasks_do_not_fill_waiting_slots(self):
+        tasks = {i: Future() for i in range(5)}
+        tasks[0].set_running_or_notify_cancel()
+        with patch.object(server, 'PENDING', tasks):
+            self.assertTrue(server.queue_full())
+            tasks[1].cancel()
+            self.assertFalse(server.queue_full())
+
+    def test_progress_cancel_and_submission_reference_belong_to_one_session(self):
+        app, policy = self.app()
+        client, other = app.test_client(), app.test_client()
+        _, source, _ = self.fixture(policy, self.owner(client))
+        token = 'af' * 16
+        created = self.post(client, '/api/jobs', {'source_id': source, 'submission_id': token})
+        self.assertEqual(created.status_code, 202)
+        identifier = created.json['id']
+        path = '/api/jobs/' + identifier
+        listing = self.get(client, '/api/jobs').json
+        self.assertEqual(
+            next(row['metadata']['submission_id'] for row in listing if row['id'] == identifier), token
+        )
+        self.assertNotIn(token, self.get(other, '/api/jobs').text)
+        self.assertEqual(self.get(other, path + '/progress').status_code, 404)
+        self.assertGreaterEqual(self.post(other, path + '/cancel').status_code, 400)
+        self.assertEqual(self.get(client, path + '/progress').json['status'], 'queued')
+        self.assertEqual(self.post(client, path + '/cancel').json['status'], 'cancelled')
+        self.assertEqual(self.get(client, path + '/progress').json['status'], 'cancelled')
+        self.assertEqual(self.post(client, path + '/cancel').json['status'], 'cancelled')
+
+    def test_reviewed_ids_and_text_are_validated_and_saved_without_resending_all_predictions(self):
+        app, policy = self.app()
+        client = app.test_client()
+        identifier, _, _ = self.fixture(policy, self.owner(client))
+        path = '/api/jobs/' + identifier
+        for invalid in (['foreign'], [None], 'w0', None):
+            self.assertEqual(self.post(client, path + '/reading', {'reviewed': invalid}).status_code, 400)
+        self.assertEqual(self.post(client, path + '/reading', {'strictness': True}).status_code, 400)
+        self.assertEqual(self.post(client, path + '/sensitivity-view', {'profile': []}).status_code, 400)
+        headers = {'X-Prova-Local': '1', 'Origin': self.origin, 'Prefer': 'return=minimal'}
+        edit = {'language': 'ca', 'strictness': 80, 'overrides': {'u0': '=text'}, 'reviewed': ['w0', 'w0']}
+        saved = client.post(path + '/reading', json=edit, base_url=self.origin, headers=headers)
+        self.assertEqual(saved.json, {'saved': True})
+        exported = self.get(client, path + '/export').json
+        self.assertEqual(exported['reading_view']['reviewed'], ['w0'])
+        self.assertEqual(exported['reading_view']['overrides'], edit['overrides'])
+        self.assertIn("'=text", self.get(client, path + '/reading-csv').text)
+        self.assertEqual(exported['models']['phoneticxeus']['ipa'], 'pa')
+
+    def test_synthetic_sample_can_be_previewed_during_setup_but_job_must_wait(self):
+        app, _ = self.app()
+        app.config['MODEL_SETUP'].pending = True
+        client, other = app.test_client(), app.test_client()
+        self.assertFalse(self.get(client, '/api/status').json['ready'])
+        source = self.post(client, '/api/sources/sample', {'language': 'es'})
+        if source.status_code == 404:
+            self.skipTest('espeak-ng is not installed')
+        self.assertEqual(source.status_code, 201)
+        identifier = source.json['id']
+        self.assertEqual(source.json['kind'], 'synthetic')
+        preview = f'/api/sources/{identifier}/preview'
+        self.assertEqual(self.get(other, preview).status_code, 404)
+        response = self.get(client, preview, headers={'Range': 'bytes=0-43'})
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(response.mimetype, 'audio/wav')
+        self.assertEqual(response.data[:4], b'RIFF')
+        response.close()
+        self.assertEqual(self.post(client, '/api/jobs', {'source_id': identifier}).status_code, 503)
+        self.pool.submit.assert_not_called()
+        app.config['MODEL_SETUP'].pending = False
+        admitted = self.post(client, '/api/jobs', {'source_id': identifier})
+        self.assertEqual(admitted.json['metadata']['kind'], 'synthetic')
+
+    def test_upload_mime_comes_from_decoded_audio_and_validation_precedes_admission(self):
+        from test_processing import wav
+
+        app, _ = self.app()
+        client = app.test_client()
+        raw = wav()
+        response = client.post(
+            '/api/sources?name=audio.html',
+            data=raw,
+            content_type='application/octet-stream',
+            base_url=self.origin,
+            headers={'Origin': self.origin, 'X-Prova-Local': '1'},
+        )
+        self.assertEqual(response.status_code, 201)
+        source = response.json
+        self.assertEqual(source['sha256'], hashlib.sha256(raw).hexdigest())
+        audio = self.get(client, source['audio_url'])
+        self.assertEqual(audio.mimetype, 'audio/wav')
+        audio.close()
+        for start, end in ((-1, 0.2), (0, 0.05), (0.8, 0.4), (0, 5), ('nan', 0.5)):
+            self.assertEqual(
+                self.post(
+                    client, '/api/jobs', {'source_id': source['id'], 'start': start, 'end': end}
+                ).status_code,
+                400,
+            )
+        self.pool.submit.assert_not_called()
+
+    def test_status_and_history_never_expose_credential_or_submission_text(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, _, record = self.fixture(policy, self.owner(client))
+        record['metadata']['expected_text'] = 'sensitive written text'
+        record['metadata']['observed_errors'] = 'sensitive notes'
+        record['models']['whisper']['text'] = 'private text ' * 2000
+        compare.save(self.results / job / 'resultat.json', record)
+        for endpoint in ('/api/jobs', '/api/jobs/' + job + '/progress'):
+            self.assertNotIn('sensitive', self.get(client, endpoint).text)
+        self.assertNotIn('sensitive', (self.results / job / 'resum.json').read_text())
+        response = self.get(client, '/api/jobs/' + job, headers={'Accept-Encoding': 'gzip'})
+        self.assertEqual(response.headers['Content-Encoding'], 'gzip')
+        self.assertIn('Accept-Encoding', response.vary)
 
 
 if __name__ == '__main__':

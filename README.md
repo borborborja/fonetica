@@ -1,70 +1,58 @@
 # Fonètica
 
-Transcripció fonètica i escriptura assistida en català i castellà, amb PhoneticXeus i Whisper. Una interfície per seleccionar fragments d’àudio, escoltar frases i contrastar el text amb l’AFI sense perdre la proposta fonètica original.
+Transcriu la parla en català i castellà, escolta-la frase a frase i compara el text amb l’alfabet fonètic internacional (AFI). PhoneticXeus proposa els sons i Whisper aporta les paraules de suport. Les correccions es desen separades de l’AFI original.
 
-Les transcripcions i les aproximacions són **propostes per revisar pel professional**. Aquest projecte no acredita validesa clínica ni detecció automàtica de trastorns.
+[Descarrega la versió pública](https://github.com/borborborja/fonetica/releases/latest) · [Guia d’ús](LLEGEIX-ME.md) · [Servidor Docker](DESPLEGAMENT.md) · [Proves i rendiment](VALIDACIO.md)
 
-## Funcions
+![Pantalla inicial de Fonètica amb les opcions de carregar un fitxer, enregistrar la veu o provar un exemple](docs/inici.png)
 
-- Forma d’ona, selecció amb tiradors, zoom i àudios llargs, processats en blocs contigus.
-- Text interpretat i escriptura aproximada de la producció, amb l’AFI original conservat.
-- Perfils Conservador, Estàndard i Exploratori; canvi immediat sense repetir la inferència.
-- Alternatives fonètiques reals del model, reproducció contextual i correccions de grafia.
-- Marques d’aproximació amb exigència editable i exportació TXT, CSV i JSON.
-- Sessions temporals separades per navegador, o espai persistent amb accés protegit.
-- Whisper local per defecte; OpenAI `whisper-1` opcional amb clau al servidor.
+## Prova-la amb Docker
 
-## Inici amb la imatge pública
+Cal un servidor Linux amd64 amb Docker Engine i Docker Compose. Funciona amb CPU. La configuració inicial utilitza els dos models al servidor, sense clau d’API.
 
-La imatge es publica a **`ghcr.io/borborborja/fonetica`** per a **Linux amd64**, amb etiquetes de versió i `latest`. Els models es descarreguen al primer inici i es conserven fora de la imatge.
-
-```bash
+```sh
 git clone https://github.com/borborborja/fonetica.git
 cd fonetica
 cp .env.example .env
 chmod 600 .env
 mkdir -p data/models data/runtime
-sudo chown -R 1000:1000 data
+sudo chown 1000:1000 data/models data/runtime
+docker compose config --quiet
 docker compose pull
 docker compose up -d
-docker compose logs -f
 ```
 
-Obre **http://localhost:8765**. El primer inici pot trigar mentre es descarreguen els models. Si el teu usuari de dades té un altre UID/GID, ajusta el `.env` i els permisos abans d’iniciar.
+Obre [Fonètica a localhost](http://localhost:8765), tria la llengua, prem **Carrega l’exemple** i després **Transcriu el fragment**. L’exemple és una veu sintètica generada al servidor.
 
-La configuració inicial escolta només a l’equip servidor. Per accedir-hi des d’un altre dispositiu, configura `BIND_ADDRESS`, `PUBLIC_URL` i, si cal, un proxy HTTPS. Consulta **[DESPLEGAMENT.md](DESPLEGAMENT.md)**.
+En el primer inici es descarreguen uns 2,8 GB de models. La pàgina permet carregar l’àudio i preparar la selecció mentre mostra el progrés. Els inicis posteriors reutilitzen els fitxers. Si el directori de dades pertany a un altre usuari, adapta `UID`, `GID` i els permisos seguint la [guia de desplegament](DESPLEGAMENT.md).
 
-## Què es conserva
+## Novetats de la versió 1.1.0
 
-| Mode | Accés | Àudios, resultats i correccions |
+- **Espera més curta en CPU.** Docker utilitza [faster-whisper](https://github.com/SYSTRAN/faster-whisper) per a `tiny`, `base` i `small`. El servidor reparteix els fils disponibles i manté els models carregats quan hi ha prou memòria.
+- **Seguiment i recuperació.** Consulta la cua, el progrés de cada model i l’últim bloc transcrit. Pots aturar una tasca, canviar d’àudio o reprendre la consulta des de l’historial si perds la connexió.
+- **Selecció i reproducció.** Arrossega un fitxer de fins a 1 GB o grava amb el micròfon i escolta la presa abans d’enviar-la. Ajusta el fragment amb zoom, tiradors, teclat o camps de temps.
+- **Revisió per frases.** Segueix la lectura mentre sona l’àudio, cerca text o AFI, escolta a diferents velocitats, consulta alternatives fonètiques i marca cada frase revisada.
+- **Cinc exportacions.** Descarrega un TXT, subtítols SRT amb temps de l’original, dos CSV de revisió i perfils o el JSON complet.
+
+En una [comparació local amb 4 CPU i 8 GiB](VALIDACIO.md), la mediana de quatre fragments curts va baixar de 25,69 a 4,46 segons. La mostra de 36 segons va passar de 54,91 a 20,68 segons. L’AFI original va coincidir en les tres mostres sintètiques. El text de Whisper pot variar segons el motor.
+
+![Revisió d’un exemple sintètic amb marques d’aproximació, cercador, reproducció i AFI interactiu](docs/revisio.png)
+
+**Interpreta les sortides com a propostes per revisar.** Els colors indiquen aproximacions de l’escriptura. Les marques de temps, les grafies i les alternatives dels models requereixen comprovació amb la veu original. El projecte no acredita validesa clínica.
+
+## Dades i accés
+
+| Perfil de Docker | Accés | Àudios, resultats i correccions |
 |---|---|---|
-| `temporal`, per defecte | Sense inici de sessió | Separats per navegador; s’eliminen després d’inactivitat o amb «Acaba i elimina» |
-| `persistent` | Usuari i contrasenya | Espai compartit, conservat al disc del servidor |
+| `temporal` per defecte | Sense contrasenya, separat per navegador | S’eliminen amb «Acaba i elimina», després d’una hora d’inactivitat o en recrear el contenidor |
+| `persistent` | Un compte compartit protegit | Es conserven al disc del servidor |
 
-Els models i les memòries cau de biblioteques es conserven en tots dos modes. Les sessions temporals utilitzen `tmpfs`; consumeixen RAM i Linux pot utilitzar swap. El termini inicial és una hora, amb protecció de les tasques en curs. Tancar la pestanya no garanteix l’eliminació immediata.
+Per defecte el servei escolta a `127.0.0.1`. Revisa [l’accés remot, les credencials i la conservació](DESPLEGAMENT.md) abans d’exposar-lo a altres equips. En mode temporal les sessions utilitzen `tmpfs`, que [pot utilitzar espai d’intercanvi](https://docs.docker.com/engine/storage/tmpfs/). Tancar la pestanya no esborra immediatament la sessió.
 
-## Whisper en línia
+L’opció en línia és voluntària. Si actives `WHISPER_PROVIDER=openai`, els blocs de la selecció s’envien a OpenAI i poden generar despesa. PhoneticXeus continua al servidor.
 
-```dotenv
-WHISPER_PROVIDER=openai
-OPENAI_API_KEY='LA_TEVA_CLAU'
-OPENAI_TRANSCRIPTION_MODEL=whisper-1
-```
+## Actualització i llicències
 
-La clau només es llegeix al servidor. El STT en línia envia únicament les finestres del fragment seleccionat a OpenAI i pot generar despesa. PhoneticXeus es continua executant al servidor. L’eliminació temporal del projecte no controla la conservació de dades del proveïdor extern.
+Abans de canviar de versió, exporta les sessions temporals que vulguis conservar. Per reutilitzar el motor PyTorch dels fitxers `.pt` anteriors, indica `WHISPER_ENGINE=original`. Consulta la [guia d’actualització](DESPLEGAMENT.md#actualitzar).
 
-La integració necessita les marques de temps per paraula de `whisper-1`. La [documentació d’OpenAI](https://developers.openai.com/api/docs/guides/speech-to-text) anuncia la seva retirada el **26 de febrer de 2027**. Caldrà adaptar l’opció en línia abans d’aquella data; Whisper local continua disponible.
-
-## Desenvolupament i releases
-
-- [Ús detallat de la interfície](LLEGEIX-ME.md).
-- [Desplegament i construcció local de la imatge](DESPLEGAMENT.md).
-- [Abast de les proves](VALIDACIO.md).
-- GitHub Actions construeix la imatge Linux, executa les proves i comprova el servidor.
-- Les etiquetes `vX.Y.Z` publiquen la imatge a GHCR i generen una release amb els fitxers de desplegament i el digest de la imatge.
-
-No es publiquen enregistraments, sessions, claus ni pesos de models. No cal cap clau d’OpenAI per executar les proves automatitzades.
-
-## Llicències
-
-El codi propi del projecte es publica amb [llicència MIT](LICENSE). Les dependències i els models tenen les seves pròpies llicències: **PhoneticXeus és CC BY-NC-SA 4.0**, amb restricció d’ús comercial. La llicència del codi d’aquesta interfície no concedeix drets comercials sobre el model. Consulta [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+El codi propi es publica amb [llicència MIT](LICENSE). [PhoneticXeus](https://huggingface.co/changelinglab/PhoneticXeus) té llicència **CC BY-NC-SA 4.0**, amb restricció d’ús comercial. Consulta els [avisos de tercers](THIRD_PARTY_NOTICES.md). Els pesos dels models, els enregistraments i les credencials queden fora de la distribució.

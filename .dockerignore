@@ -5,6 +5,7 @@
 !container-entrypoint.sh
 !requirements.lock
 !requirements-server.txt
+!requirements-cpu.txt
 !*.py
 !*.js
 !index.html
@@ -32,3 +33,4 @@ __pycache__/
 !README.md
 !LICENSE
 !THIRD_PARTY_NOTICES.md
+!favicon.svg

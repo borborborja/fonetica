@@ -1,9 +1,67 @@
-# Validació
+# Validació de Fonètica 1.1.0
 
-La suite conté 53 proves Python: lectura i sensibilitat (21), Whisper en línia amb respostes simulades (13), autenticació, aïllament i conservació de dades (14), i disponibilitat del model configurat (5). També hi ha 9 proves JavaScript de mida de fitxers, arrencada i recuperació del servei.
+## Comparació en CPU
 
-GitHub Actions construeix la imatge Linux amd64 i executa aquestes proves dins del contenidor, sense descarregar els pesos. La comprovació contra el descodificador oficial baixa només el fitxer de codi fixat i en verifica l’empremta. Les comprovacions del servidor utilitzen dades sintètiques: no hi ha enregistraments reals ni peticions de pagament a OpenAI.
+Prova local amb contenidors Linux amd64 sobre un AMD Ryzen 9 3900X. A les dues versions s’han aplicat la mateixa quota de 4 CPU i 8 GiB de memòria, els mateixos fitxers sintètics i el model multilingüe Whisper small. El sistema estava compartit amb altres processos. La mesura comença en enviar la tasca amb l’àudio ja carregat i acaba en rebre el primer estat final. La consulta es repeteix cada 150 ms.
 
-La publicació d’una etiqueta requereix passar la construcció, els tests i les comprovacions del servidor. La release identifica el commit i el digest de la imatge. La disponibilitat anònima a GHCR es comprova separadament.
+| Prova | 1.0.1 | 1.1.0 |
+|---|---:|---:|
+| Primera mostra catalana, Opus de 6,56 s, sense precàrrega | 27,69 s | 10,26 s |
+| Mostra castellana, WAV de 6,66 s | 21,85 s | 4,31 s |
+| Repetició catalana | 25,25 s | 4,46 s |
+| Segona repetició catalana | 26,13 s | 4,46 s |
+| **Mediana dels quatre fragments curts** | **25,69 s** | **4,46 s** |
+| Àudio català de 36 s en dos blocs, després dels quatre anteriors | 54,91 s | 20,68 s |
 
-Aquestes proves validen el funcionament del programari; no acrediten precisió clínica, preservació completa d’errors infantils ni el rendiment d’un servidor concret. La primera descàrrega i inferència dels pesos, la memòria disponible i la configuració del proxy s’han de comprovar al destí.
+A la 1.0.1, els dos primers casos van indicar que havien acabat mentre la lectura encara no tenia paraules. El temps mesurat de la versió anterior, en aquests casos, és inferior al temps necessari per disposar del resultat complet. A la 1.1.0, la primera resposta final ja incloïa les paraules. Les empremtes del WAV dels tres fitxers i el text AFI original de PhoneticXeus han coincidit entre versions.
+
+La 1.0.1 carregava els processos per a cada petició. La 1.1.0 d’aquesta prova té `CPU_MODE=auto`, `CPU_THREADS=0`, `MODEL_PRELOAD=0`, `MODEL_KEEPALIVE_SECONDS=900` i `WHISPER_ENGINE=auto`. La precàrrega està desactivada per poder observar també el primer ús. La configuració de distribució activa la precàrrega. La quantificació de CTranslate2 pot canviar el text de suport de Whisper i l’alineació. El resultat de rendiment és orientatiu i depèn de l’equip i la càrrega.
+
+### Repetir la mesura
+
+Utilitza una instància temporal de prova sense altres usuaris, amb models preparats, Whisper local i el port publicat només a la interfície local. Les proves següents necessiten Python 3, FFmpeg i eSpeak NG a l’equip des d’on s’executen.
+
+```sh
+python3 ci/benchmark.py 8765
+```
+
+L’ordre genera fitxers en un directori temporal, mesura quatre peticions curtes i una de 36 segons, imprimeix els temps i prefixos de les empremtes d’àudio i AFI, i acaba la seva sessió. Per comparar amb la versió anterior utilitza el mateix script, la mateixa quota, la mateixa versió d’eSpeak i un directori de sessions de prova amb permís de càrrega de biblioteques en tots dos casos. La protecció `noexec` del perfil temporal es comprova també per separat a la versió nova.
+
+## Proves automatitzades
+
+La versió 1.1.0 té 82 proves Python i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització.
+
+Per executar les proves sobre la imatge des de l’arrel del repositori, fes servir aquestes ordres.
+
+```sh
+node --test test_app_state.cjs
+docker build -t fonetica:prova .
+docker run --rm --entrypoint python -v "$PWD/ci:/ci:ro" fonetica:prova /ci/test_container.py
+docker run --rm --entrypoint python -v "$PWD/ci:/ci:ro" fonetica:prova /ci/smoke_container.py
+```
+
+El primer contenidor baixa el descodificador oficial de la revisió fixada de PhoneticXeus i en comprova l’empremta per contrastar el col·lapse CTC. El segon comprova el servidor HTTP real, l’aïllament entre navegadors, la persistència, els inicis de sessió i el comportament sense models.
+
+## Proves amb els models complets
+
+En les pujades a la branca principal i les etiquetes de versió, [GitHub Actions](.github/workflows/docker-release.yml) inicia un contenidor temporal amb una carpeta de sessions `noexec`. El flux instal·la els models locals, transcriu mostres sintètiques en català i castellà i comprova les dues empremtes d’entrada, la lectura final i el perfil estàndard. La imatge que passa aquestes proves és la que es transfereix per publicar a GHCR.
+
+En una instal·lació temporal ja preparada, es pot repetir el recorregut amb aquestes ordres.
+
+```sh
+python3 ci/inference_smoke.py 8765
+npm install --prefix work/browser --no-audit --no-fund playwright@1.64.1
+work/browser/node_modules/.bin/playwright install chromium
+NODE_PATH="$PWD/work/browser/node_modules" node ci/browser.cjs http://127.0.0.1:8765 chromium
+```
+
+El navegador simula la pèrdua de la confirmació d’una tasca, d’una consulta de progrés i d’un desat. Verifica una única tramesa de la transcripció, la recuperació de les correccions i dels perfils, les cinc exportacions, la cancel·lació i l’eliminació. Amb `FONETICA_FAKE_MIC` establert a la ruta absoluta d’un WAV sintètic, Chromium prova també la gravació, la previsualització i el descart. No cal donar accés al micròfon real.
+
+## Comprovacions locals addicionals
+
+- Chromium, Firefox i WebKit han completat el recorregut. S’han comprovat les amplades de 320 a 1920 píxels i s’han executat comprovacions automatitzades d’accessibilitat amb axe en la pantalla principal, el processament, els resultats i els diàlegs.
+- Un desplegament persistent amb descàrregues desactivades ha reutilitzat el fitxer `.pt` anterior. Després de reiniciar-lo, altres navegadors autenticats han recuperat les correccions i les frases revisades.
+- Amb 4 CPU i 5 GiB s’han completat les dues mostres d’inferència amb els models en sèrie. En una prova de cua amb dues sessions i 8 GiB s’ha cancel·lat una tasca en espera i una altra durant la inferència. La sessió següent ha acabat correctament.
+- Una mostra sintètica repetida de 100 segons s’ha completat en 56,6 segons amb 4 CPU i 8 GiB, cinc blocs contigus i 986 emissions de PhoneticXeus.
+
+Les proves comproven el funcionament del programari. No mesuren la precisió en parla espontània, l’adequació dialectal, la sensibilitat clínica o la preservació d’errors infantils. La prova del servei de pagament queda fora de la validació amb models reals.
