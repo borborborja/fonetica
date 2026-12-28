@@ -44,6 +44,10 @@ The original Whisper implementation remains available. The sample phrases are sy
 
 Dependency versions are listed in `requirements.lock`, `requirements-server.txt` and `requirements-cpu.txt`. Their installed package metadata contains the corresponding notices. Debian system-package notices are available inside the image under `/usr/share/doc`. Debian package sources are available through the corresponding Debian source repositories, including <https://sources.debian.org/>. Consult each component's terms when redistributing modified builds.
 
+## Optional MCP connector
+
+The connector uses the [Model Context Protocol Python SDK](https://github.com/modelcontextprotocol/python-sdk) under the MIT licence. The direct dependency versions are listed in `mcp_bridge/requirements.txt`. The client installs these packages separately. Their package metadata and distribution files include the licence notices. The browser integration uses the native WebMCP API.
+
 ## Online transcription
 
 The optional online mode calls the OpenAI API using a server-held API key. OpenAI service terms and data policies apply independently of the licences above. No API key is provided with this project.

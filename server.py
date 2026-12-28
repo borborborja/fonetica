@@ -70,6 +70,7 @@ from settings import (
     SOURCES,
     WHISPER_MODEL,
 )
+from tool_results import FINISHED, job_status, page_options, result_page
 
 POOL = concurrent.futures.ThreadPoolExecutor(max_workers=1)
 JOB_ID = re.compile(r'^[0-9]{8}-[0-9]{6}-[a-f0-9]{6}$')
@@ -84,10 +85,12 @@ ASSETS = {
     '/': ('index.html', 'text/html; charset=utf-8'),
     '/favicon.svg': ('favicon.svg', 'image/svg+xml'),
     '/style.css': ('style.css', 'text/css; charset=utf-8'),
+    '/ASSISTENTS.md': ('ASSISTENTS.md', 'text/plain; charset=utf-8'),
     **{
         '/' + filename: (filename, 'application/javascript; charset=utf-8')
         for filename in (
             'app.js',
+            'webmcp.js',
             'player.js',
             'recorder.js',
             'app-state.js',
@@ -393,6 +396,8 @@ class Handler:
                         'service': 'prova-fonetica',
                         'version': 6,
                         'app_version': APP_VERSION,
+                        'mcp_enabled': current_app.config['MCP_ENABLED'],
+                        'assistant_protocol': 1 if current_app.config['MCP_ENABLED'] else None,
                         'whisper_engine': whisper_engine() if whisper_provider() == 'local' else 'openai',
                         'whisper_model': WHISPER_MODEL if whisper_provider() == 'local' else 'whisper-1',
                         'sample_available': bool(shutil.which('espeak-ng')),
@@ -432,18 +437,25 @@ class Handler:
                         PREVIEWS.release()
                 return self.reply(record)
             if path == '/api/jobs':
+                token = request.args.get('submission_id')
+                if token is not None and not re.fullmatch(r'[a-f0-9]{32}', token):
+                    return self.fail('Identificador d’enviament no vàlid.')
                 records = []
                 for record_path in sorted(RESULTS.glob('*/resultat.json'), reverse=True):
                     if not store().owns(record_path.parent, g.owner):
                         continue
                     try:
-                        records.append(public_history(job_summary(record_path)))
+                        summary = job_summary(record_path)
+                        if token is None:
+                            records.append(public_history(summary))
+                        elif summary.get('metadata', {}).get('submission_id') == token:
+                            return self.reply([{'id': summary['id'], 'metadata': {'submission_id': token}}])
                     except (ValueError, KeyError, TypeError, OSError):
                         # One interrupted/corrupt session must not hide the rest.
                         continue
                 return self.reply(records)
             match = re.fullmatch(
-                r'/api/jobs/([^/]+)(?:/(audio|export|csv|reading-csv|sensitivity-csv|alternatives|progress))?',
+                r'/api/jobs/([^/]+)(?:/(audio|export|csv|reading-csv|sensitivity-csv|alternatives|progress|transcript))?',
                 path,
             )
             if match:
@@ -456,6 +468,16 @@ class Handler:
                 if match[2] == 'progress':
                     record = public_history(job_summary(folder / 'resultat.json'))
                     return self.reply({**record, **job_progress(folder, record)})
+                if match[2] == 'transcript':
+                    try:
+                        offset, limit, detail = page_options(request.args.to_dict(flat=False))
+                    except ValueError as error:
+                        return self.fail(str(error))
+                    path = folder / 'resultat.json'
+                    summary = job_summary(path)
+                    if detail == 'status' or summary['status'] not in FINISHED:
+                        return self.reply(job_status(summary, job_progress(folder, summary)))
+                    return self.reply(result_page(path, offset, limit, detail))
                 record = load(folder / 'resultat.json')
                 if match[2] == 'export':
                     data = load_data(folder, record)
@@ -801,6 +823,8 @@ class Handler:
                 source = self.register_source(folder / 'compartit.wav', record['name'])
                 return self.reply(source, status=201)
             if path == '/api/jobs':
+                if 'X-Fonetica-MCP' in self.headers and whisper_provider() != 'local':
+                    return self.fail('La transcripció demanada requereix Whisper local.', 409)
                 readiness = processing_readiness()
                 if not readiness['ready']:
                     return self.fail(readiness['ready_reason'], 503)
@@ -1005,6 +1029,7 @@ def create_app(config=None):
     mode = APP_MODE
     app.config.update(
         SECRET_KEY=secret_key(mode),
+        MCP_ENABLED=os.getenv('MCP_ENABLED', '1').strip().lower() in {'1', 'true', 'yes', 'on'},
         SESSION_COOKIE_NAME='fonetica_session',
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE='Strict',
@@ -1081,6 +1106,13 @@ def create_app(config=None):
             if request.path == '/':
                 return redirect('/login')
             return Handler().fail('Cal iniciar la sessió.', 401)
+        if not app.config['MCP_ENABLED']:
+            if request.path == '/webmcp.js':
+                return Response(status=204, mimetype='application/javascript')
+            if request.path != '/api/status' and (
+                'X-Fonetica-MCP' in request.headers or request.path.endswith('/transcript')
+            ):
+                return Handler().fail('MCP està desactivat en aquest servidor.', 403)
         if mode == 'ephemeral':
             with policy.lock:
                 now = time.time()

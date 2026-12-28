@@ -349,6 +349,15 @@ nav .quiet-button {
 #sessions-button {
   position: relative;
 }
+#assistant-button[data-active] {
+  color: var(--teal);
+  background: var(--soft);
+}
+#assistant-active .secondary-button {
+  color: var(--teal);
+  min-height: 38px;
+  padding: 7px 12px;
+}
 #running-dot {
   width: 7px;
   height: 7px;
@@ -1451,6 +1460,32 @@ dialog h3 {
 .dialog-footer .primary-button {
   margin-left: auto;
 }
+#assistant-dialog .small-note,
+#assistant-dialog details {
+  margin-top: 14px;
+}
+#assistant-dialog summary {
+  color: var(--teal);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+#assistant-dialog a {
+  color: var(--teal);
+  text-decoration: underline;
+}
+#assistant-name {
+  display: block;
+  overflow-wrap: anywhere;
+}
+#assistant-clip .icon,
+#assistant-active .icon {
+  width: 23px;
+  height: 23px;
+}
+#assistant-clip p {
+  font-variant-numeric: tabular-nums;
+}
 .eyebrow {
   font-size: 11px;
   letter-spacing: 0.1em;
@@ -1965,6 +2000,7 @@ kbd {
     padding-left: 4px;
   }
   .account span,
+  #assistant-button span,
   #help-button span {
     display: none;
   }
@@ -2264,6 +2300,15 @@ kbd {
   }
 }
 @media (max-width: 555px) {
+  #assistant-active {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px;
+  }
+  #assistant-active button {
+    grid-column: 2;
+    justify-self: start;
+  }
   .workspace {
     width: calc(100% - 30px);
     margin-top: 27px;
@@ -2469,6 +2514,11 @@ kbd {
     align-items: flex-start;
   }
 }
+@media (max-width: 436px) {
+  #sessions-button span:not(#running-dot) {
+    display: none;
+  }
+}
 @media (max-width: 374px) {
   .topbar-inner {
     padding-inline: 12px;
@@ -2476,9 +2526,6 @@ kbd {
   nav .quiet-button {
     width: 36px;
     height: 40px;
-  }
-  #sessions-button span:not(#running-dot) {
-    display: none;
   }
   .workspace {
     width: calc(100% - 24px);

@@ -18,6 +18,12 @@ Si falten models, la pàgina mostra el progrés d’instal·lació i permet prep
 
 Prem **Enregistra** i concedeix permís al navegador. Atura la gravació, escolta-la i decideix si vols repetir-la o prémer **Utilitza l’àudio**. Fins a aquesta confirmació la presa es queda al navegador. Tancar el diàleg descarta la gravació. La durada màxima de cada presa és una hora. El botó requereix un navegador compatible amb el micròfon i un [context segur](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 
+## Treballar amb un assistent
+
+Tria un fragment o obre una transcripció i prem **Assistents**. Comprova l’interval i els permisos abans d’autoritzar l’accés amb WebMCP. El teu assistent pot rebre el text i l’AFI. Per acabar, prem **Retira l’accés**. Per aturar també la transcripció, prem **Atura**.
+
+La [guia d’assistents](ASSISTENTS.md) explica quins navegadors són compatibles, com es configura el connector MCP per treballar amb una carpeta i com es desactiva la funcionalitat amb `MCP_ENABLED=0`.
+
 ## Revisar la lectura
 
 **Escolta-ho tot** reprodueix el fragment transcrit i ressalta la frase activa. Si no hi ha filtres, la vista segueix la lectura. Pots pausar-la i continuar des del mateix punt. Per escoltar només una frase, prem el text o el botó circular corresponent.

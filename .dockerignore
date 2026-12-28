@@ -13,6 +13,7 @@
 !style.css
 !LLEGEIX-ME.md
 !DESPLEGAMENT.md
+!ASSISTENTS.md
 # Never include credentials, recordings, model weights or previous sessions.
 .env
 .env.*

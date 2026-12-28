@@ -1,6 +1,26 @@
-# Validació de Fonètica 1.1.0
+# Validació de Fonètica 1.2.0
 
-## Comparació en CPU
+## Assistents i control del servidor
+
+Amb **Chromium 156** i les opcions de prova de WebMCP, s’han invocat les eines natives de la pàgina. S’ha comprovat el permís explícit, l’accés de només lectura, la retirada del permís mentre arriba una resposta, la cancel·lació i l’enviament únic davant de dues peticions simultànies. Amb `MCP_ENABLED=0`, s’ha completat una transcripció manual sense registrar cap eina i s’ha verificat el bloqueig del resultat per als assistents.
+
+El client oficial de l’SDK de Python ha executat el connector per **stdio i Streamable HTTP** en local. Les proves inclouen una transcripció real amb veu sintètica, pàgines amb temps de l’original, l’aïllament entre processos, el rebuig de connexions sense credencial i els controls d’origen i d’amfitrió. La prova d’un servidor configurat amb Whisper en línia simula la configuració i no envia veu a cap proveïdor.
+
+Amb una mostra sintètica de 100 segons, el contenidor de 4 CPU i 8 GiB ha produït 248 paraules. En consultar el resultat en set pàgines de fins a 40 paraules, el text i l’AFI concatenats han coincidit amb la lectura completa. Sense compressió HTTP, el conjunt de pàgines de text, grafies i AFI ha ocupat 5.842 bytes. Amb temps i detall de cada paraula ha ocupat 35.603 bytes. La consulta d’estat final ha ocupat 102 bytes. La primera pàgina ha necessitat 16,2 ms i la mediana de les sis següents ha estat de 2,2 ms a la interfície local amb la memòria cau activa. Aquestes mesures corresponen a la lectura del resultat ja calculat.
+
+Per repetir-les, utilitza una instància temporal de prova amb Whisper local, Playwright instal·lat com s’indica més avall i un fitxer curt de veu sintètica. Ajusta la ruta de l’àudio.
+
+```sh
+python3 -m venv mcp_bridge/.venv
+mcp_bridge/.venv/bin/python -m pip install -r mcp_bridge/requirements.txt
+mcp_bridge/.venv/bin/python -m unittest discover -s mcp_bridge
+mcp_bridge/.venv/bin/python ci/mcp_smoke.py http://127.0.0.1:8765 /ruta/mostra.wav
+NODE_PATH="$PWD/work/browser/node_modules" node ci/webmcp.cjs http://127.0.0.1:8765
+```
+
+En una segona instància temporal amb `MCP_ENABLED=0`, repeteix l’última ordre amb el port corresponent i afegeix `disabled` després de l’URL.
+
+## Comparació en CPU entre les versions 1.0.1 i 1.1.0
 
 Prova local amb contenidors Linux amd64 sobre un AMD Ryzen 9 3900X. A les dues versions s’han aplicat la mateixa quota de 4 CPU i 8 GiB de memòria, els mateixos fitxers sintètics i el model multilingüe Whisper small. El sistema estava compartit amb altres processos. La mesura comença en enviar la tasca amb l’àudio ja carregat i acaba en rebre el primer estat final. La consulta es repeteix cada 150 ms.
 
@@ -29,7 +49,7 @@ L’ordre genera fitxers en un directori temporal, mesura quatre peticions curte
 
 ## Proves automatitzades
 
-La versió 1.1.0 té 86 proves Python i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització. També es comprova el límit de memòria de lectura de les ones, l’aturada d’un descodificador bloquejat i la separació entre la memòria cau de la interfície i les dades privades.
+La versió 1.2.0 té 90 proves Python del servidor, 6 proves independents del connector i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització. També es comprova el límit de memòria de lectura de les ones, l’aturada d’un descodificador bloquejat i la separació entre la memòria cau de la interfície i les dades privades.
 
 Per executar les proves sobre la imatge des de l’arrel del repositori, fes servir aquestes ordres.
 

@@ -28,11 +28,33 @@ const statusLabel = (s) =>
     failed: 'Error',
     cancelled: 'Aturada',
   })[s] || s;
-const post = (data) => ({
+const assistantHeaders = { 'X-Fonetica-MCP': '1' };
+const post = (data, assisted = false) => ({
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'X-Prova-Local': '1' },
+  headers: {
+    'Content-Type': 'application/json',
+    'X-Prova-Local': '1',
+    ...(assisted ? assistantHeaders : {}),
+  },
   body: JSON.stringify(data),
 });
+let assistants;
+const startAssistants = () =>
+  window.FoneticaAssistants?.({
+    state: () => ({
+      source: currentSource,
+      range: WaveEditor.range(),
+      language: $('language').value,
+      record: currentRecord,
+      busy: uploading || selecting || submitting,
+      ready,
+      provider: serviceStatus.whisper_provider,
+    }),
+    api: (path, options) => api(path, { ...options, headers: assistantHeaders }),
+    submit: (invocation) => submit(false, invocation),
+    cancel: cancelJob,
+    toast,
+  });
 function message(id, text) {
   $(id).textContent = text || '';
   $(id).hidden = !text;
@@ -62,7 +84,8 @@ async function api(path, options = {}, timeout = 30000) {
   const controller = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), timeout) : null;
   try {
-    const response = await fetch(path, { ...options, signal: controller?.signal });
+    const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller?.signal;
+    const response = await fetch(path, { ...options, signal });
     let data;
     try {
       data = await response.json();
@@ -77,6 +100,7 @@ async function api(path, options = {}, timeout = 30000) {
     if (!response.ok) throw makeError(data.error || 'No s’ha pogut completar l’acció.', response.status);
     return data;
   } catch (error) {
+    if (options.signal?.aborted) throw options.signal.reason;
     if (error.userMessage) throw error;
     throw makeError('No s’ha pogut establir la connexió amb el servidor.', 0);
   } finally {
@@ -105,6 +129,12 @@ function pendingSubmission(list) {
 function deploymentStatus(status) {
   storageMode = status.storage_mode || 'local';
   serviceStatus = status;
+  if (status.mcp_enabled === true && status.assistant_protocol === 1) {
+    assistants ??= startAssistants();
+  } else {
+    assistants?.disable();
+    assistants = null;
+  }
   const online = status.whisper_provider === 'openai',
     temporary = storageMode === 'ephemeral';
   const site = online
@@ -174,6 +204,7 @@ function processState() {
           ? WaveEditor.clock(range.end - range.start, true) + ' seleccionats'
           : '';
   $('process-hint').hidden = !ready || (!!range && !submitting && !running);
+  assistants?.update();
 }
 const serviceController = AppState.createReadinessController({
   fetchStatus: () => api('/api/status'),
@@ -207,7 +238,10 @@ function updateLanguage() {
   $('sample-caption').textContent =
     'Mostra de veu sintètica en ' + ($('language').value === 'es' ? 'castellà' : 'català');
 }
-$('language').addEventListener('change', updateLanguage);
+$('language').addEventListener('change', () => {
+  updateLanguage();
+  assistants?.update();
+});
 
 function stopPolling() {
   pollGeneration++;
@@ -245,6 +279,7 @@ function setSource(source, selection = null) {
   if (!ready) serviceController.refresh();
 }
 function resetResults() {
+  assistants?.revoke();
   stopPolling();
   setLast(null);
   setSubmission(null);
@@ -302,6 +337,7 @@ async function loadFile(file, sample = false) {
   if (file?.size > (serviceStatus.max_upload_bytes || 1024 ** 3))
     return formError('Tria un fitxer de fins a 1 GB.');
   if (file?.size === 0) return formError('El fitxer és buit. Tria un altre àudio.');
+  assistants?.revoke();
   const generation = ++sourceGeneration;
   uploading = true;
   selecting = false;
@@ -338,6 +374,7 @@ async function loadFile(file, sample = false) {
 $('choose-file').addEventListener('click', () => $('audio-file').click());
 $('cancel-upload').addEventListener('click', () => uploadRequest?.abort());
 $('replace-file').addEventListener('click', async () => {
+  assistants?.revoke();
   try {
     await saveAll();
     sourceGeneration++;
@@ -368,6 +405,7 @@ for (const name of ['dragleave', 'drop'])
   });
 window.Fonetica = { loadFile, error: formError, toast, api };
 WaveEditor.onRangeChange = (range) => {
+  assistants?.update();
   AppPlayer.pause(true);
   $('process-hint').textContent = ready
     ? WaveEditor.clock(range.duration, true) + ' seleccionats'
@@ -469,7 +507,7 @@ async function recoverSubmission(token, generation) {
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     if (generation !== sourceGeneration) return null;
     try {
-      const list = await api('/api/jobs', {}, 4000);
+      const list = await api('/api/jobs?submission_id=' + token, {}, 4000);
       const match = list.find((r) => r.metadata?.submission_id === token);
       if (match) return await api('/api/jobs/' + match.id);
     } catch (error) {
@@ -483,6 +521,7 @@ async function recoverSubmission(token, generation) {
 }
 async function selectJob(id) {
   if (uploading || submitting) return;
+  assistants?.revoke();
   const generation = ++sourceGeneration;
   selecting = true;
   processState();
@@ -522,13 +561,15 @@ async function selectJob(id) {
     }
   }
 }
-async function submit(legacy = false) {
+async function submit(legacy = false, invocation = null) {
   if (submitting || uploading || selecting || (!legacy && $('process').disabled)) return;
+  if (!invocation) assistants?.revoke();
   submitting = true;
   processState();
   const generation = ++sourceGeneration;
   try {
     await saveAll();
+    invocation?.beforeSend();
     AppPlayer.pause(true);
     formError('');
     const params = { language: $('language').value };
@@ -540,7 +581,10 @@ async function submit(legacy = false) {
     }
     let record;
     try {
-      record = await api(legacy ? '/api/jobs/' + selectedId + '/enrich' : '/api/jobs', post(params));
+      record = await api(legacy ? '/api/jobs/' + selectedId + '/enrich' : '/api/jobs', {
+        ...post(params, !!invocation),
+        signal: invocation?.signal,
+      });
     } catch (error) {
       if (legacy || (error.status && error.status < 500)) {
         setSubmission(null);
@@ -553,11 +597,13 @@ async function submit(legacy = false) {
     activate(record);
     refreshHistory().catch(() => {});
     revealResults('nearest');
+    return record;
   } catch (error) {
-    displayError(error);
+    if (!invocation?.signal.aborted) displayError(error);
     if (error.status === 503) serviceController.refresh();
     // A disconnected POST may already be queued. Never send it again implicitly.
     if (!error.status) refreshHistory().catch(() => {});
+    if (invocation) throw error;
   } finally {
     submitting = false;
     processState();
@@ -607,13 +653,16 @@ function poll(id, delay = 750, attempt = 0) {
     }
   }, delay);
 }
+async function cancelJob(id, signal) {
+  await api('/api/jobs/' + id + '/cancel', { ...post({}, !!signal), signal });
+  if (selectedId === id && !terminal(currentRecord?.status)) poll(id, 0);
+}
 $('cancel-job').addEventListener('click', async () => {
   const id = selectedId;
   if (!id || terminal(currentRecord?.status)) return;
   $('cancel-job').disabled = true;
   try {
-    await api('/api/jobs/' + id + '/cancel', post({}));
-    if (selectedId === id && !terminal(currentRecord?.status)) poll(id, 0);
+    await cancelJob(id);
   } catch (error) {
     if (selectedId === id) {
       message('result-error', error.message);
@@ -705,6 +754,7 @@ $('end-session-button').addEventListener('click', () => {
   $('end-session-dialog').showModal();
 });
 $('confirm-end-session').addEventListener('click', async () => {
+  assistants?.revoke();
   const button = $('confirm-end-session');
   button.disabled = true;
   try {

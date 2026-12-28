@@ -40,6 +40,12 @@ jobs:
       - name: Check browser state and file-size regressions
         run: node --test test_app_state.cjs
 
+      - name: Test the optional MCP connector in its own environment
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mcp"
+          "$RUNNER_TEMP/mcp/bin/python" -m pip install -r mcp_bridge/requirements.txt
+          "$RUNNER_TEMP/mcp/bin/python" -m unittest discover -s mcp_bridge -v
+
       - name: Recover space on the hosted runner
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
@@ -110,6 +116,8 @@ jobs:
           export NODE_PATH="$RUNNER_TEMP/ui/node_modules"
           "$NODE_PATH/.bin/playwright" install --only-shell chromium
           node ci/browser.cjs http://127.0.0.1:18765 chromium
+          node ci/webmcp.cjs http://127.0.0.1:18765
+          "$RUNNER_TEMP/mcp/bin/python" ci/mcp_smoke.py http://127.0.0.1:18765 "$FONETICA_FAKE_MIC"
 
       - name: Export the exact tested image
         if: startsWith(github.ref, 'refs/tags/v')
@@ -178,22 +186,24 @@ jobs:
           printf '%s\n' "$DIGEST" > dist/IMAGE-DIGEST.txt
           printf 'Platform: linux/amd64\nVersion: %s\nCommit: %s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" >> dist/IMAGE-DIGEST.txt
           git archive --format=zip --prefix=fonetica/ --output="dist/fonetica-$GITHUB_REF_NAME.zip" HEAD
-          cp compose.yaml DESPLEGAMENT.md dist/
+          cp compose.yaml DESPLEGAMENT.md ASSISTENTS.md dist/
           cp .env.example dist/env.example
           for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
             if [ -f "$FILE" ]; then cp "$FILE" dist/; fi
           done
           (
             cd dist
-            sha256sum compose.yaml env.example DESPLEGAMENT.md IMAGE-DIGEST.txt LICENSE THIRD_PARTY_NOTICES.md "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
+            sha256sum compose.yaml env.example DESPLEGAMENT.md ASSISTENTS.md IMAGE-DIGEST.txt LICENSE THIRD_PARTY_NOTICES.md "fonetica-$GITHUB_REF_NAME.zip" > SHA256SUMS
           )
           cat > dist/RELEASE_NOTES.md <<EOF
           Fonètica $GITHUB_REF_NAME permet transcriure i revisar la parla en català i castellà.
 
-          - Els dos models locals comparteixen el mateix àudio. El servidor ajusta els fils a la CPU disponible, pot treballar en paral·lel i reutilitza els models entre fragments.
-          - Pots veure la descàrrega inicial, seguir el progrés de cada model, aturar una tasca i recuperar-la des de l’historial si perds la connexió.
-          - La interfície incorpora gravació amb previsualització, exemples de veu sintètica, selecció d’àudio, cerca de text i AFI, revisió per frases i subtítols SRT.
-          - S’ha corregit la lectura prematura de resultats i la càrrega d’eSpeak en sessions temporals amb la protecció \`noexec\` activa.
+          - **WebMCP al navegador.** Tria l’àudio i el fragment, obre «Assistents» i permet l’accés en aquesta pestanya. Pots retirar-lo en qualsevol moment. Cal un navegador i un assistent compatibles amb WebMCP experimental.
+          - **Connector MCP opcional.** El directori \`mcp_bridge\` del ZIP permet transcriure des d’una carpeta autoritzada amb un client local per stdio o HTTP amb credencial. Reutilitza el servidor i els models de CPU.
+          - **Control del servidor.** Per desactivar totes dues integracions, posa \`MCP_ENABLED=0\` al fitxer \`.env\` i aplica el canvi amb Docker Compose.
+          - **Resultats per pàgines.** L’assistent pot consultar l’estat, el text, l’AFI, les grafies desades i els temps de les paraules. Les eines no retornen l’àudio ni les notes privades.
+
+          [Configuració, permisos i exemples](https://github.com/${{ github.repository }}/blob/$GITHUB_REF_NAME/ASSISTENTS.md)
 
           Per instal·lar la imatge pública de CPU en Linux amd64
 
@@ -201,13 +211,13 @@ jobs:
           docker pull $IMAGE:$GITHUB_REF_NAME
           \`\`\`
 
-          Digest verificable: \`$DIGEST\`.
+          La imatge publicada té el digest \`$DIGEST\`.
 
-          GitHub Actions prova aquesta mateixa imatge amb veus sintètiques en català i castellà, inferència local completa i Chromium. Els pesos es descarreguen al primer inici i queden fora de la imatge.
+          GitHub Actions prova aquesta mateixa imatge amb veus sintètiques en català i castellà, inferència local, Chromium amb WebMCP i clients MCP amb els dos transports. Els pesos es descarreguen al primer inici i queden fora de la imatge.
 
-          **Actualització.** El motor automàtic de Docker utilitza faster-whisper per als models tiny, base i small. El text de suport pot variar. Per mantenir els fitxers .pt anteriors, indica \`WHISPER_ENGINE=original\` al fitxer \`.env\`. Desa les exportacions temporals abans de recrear el contenidor.
+          **Abans d’actualitzar**, exporta les sessions temporals que vulguis conservar. Actualitza també \`compose.yaml\` perquè el contenidor rebi la nova variable.
 
-          El mode per defecte és temporal i sense inici de sessió. El mode persistent necessita credencials. Whisper pot ser local o en línia amb una clau definida al servidor.
+          El mode per defecte és temporal i sense inici de sessió. El mode persistent necessita credencials. L’assistent només pot iniciar tasques amb Whisper local. El seu proveïdor pot rebre el text de la transcripció.
 
           Consulta DESPLEGAMENT.md per a la conservació de dades, la configuració i les llicències dels models. PhoneticXeus manté la seva llicència CC BY-NC-SA 4.0. Els seus pesos no es redistribueixen en aquesta versió.
           EOF
@@ -216,7 +226,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ASSETS=(dist/compose.yaml dist/env.example dist/DESPLEGAMENT.md dist/IMAGE-DIGEST.txt dist/SHA256SUMS "dist/fonetica-$GITHUB_REF_NAME.zip")
+          ASSETS=(dist/compose.yaml dist/env.example dist/DESPLEGAMENT.md dist/ASSISTENTS.md dist/IMAGE-DIGEST.txt dist/SHA256SUMS "dist/fonetica-$GITHUB_REF_NAME.zip")
           for FILE in LICENSE THIRD_PARTY_NOTICES.md; do
             if [ -f "dist/$FILE" ]; then ASSETS+=("dist/$FILE"); fi
           done

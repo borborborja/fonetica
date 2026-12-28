@@ -1,0 +1,6 @@
+# Optional MCP process. Install separately from the inference environment.
+mcp==2.4.1
+httpx2==2.18.2
+pydantic==2.14.4
+starlette==1.11.2
+uvicorn==0.58.0

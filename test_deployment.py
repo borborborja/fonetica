@@ -19,6 +19,7 @@ import server
 from deployment import SessionStore, owner_digest
 from sensitivity import SCHEMA, _read_data, decode_profiles, load_data
 from settings import XEUS_REVISION
+from tool_results import _projection
 
 
 class DeploymentTests(unittest.TestCase):
@@ -59,6 +60,7 @@ class DeploymentTests(unittest.TestCase):
                 {
                     'PUBLIC_URL': self.origin,
                     'WHISPER_PROVIDER': 'local',
+                    'MCP_ENABLED': '1',
                     'WHISPER_ENGINE': 'original',
                     'FONETICA_SETUP_MODELS': '0',
                     'APP_USERNAME': self.username,
@@ -79,6 +81,8 @@ class DeploymentTests(unittest.TestCase):
             self.addCleanup(change.stop)
         _read_data.cache_clear()
         self.addCleanup(_read_data.cache_clear)
+        _projection.cache_clear()
+        self.addCleanup(_projection.cache_clear)
 
     def app(self, mode='ephemeral', policy=None):
         policy = policy or SessionStore(mode, self.root / 'data', self.results, self.sources, ttl=60)
@@ -90,12 +94,16 @@ class DeploymentTests(unittest.TestCase):
     def get(self, client, path, **options):
         return client.get(path, base_url=self.origin, **options)
 
-    def post(self, client, path, data=None, origin=None, **options):
+    def post(self, client, path, data=None, origin=None, assisted=False, **options):
         return client.post(
             path,
             base_url=self.origin,
             json={} if data is None else data,
-            headers={'X-Prova-Local': '1', 'Origin': self.origin if origin is None else origin},
+            headers={
+                'X-Prova-Local': '1',
+                'Origin': self.origin if origin is None else origin,
+                **({'X-Fonetica-MCP': '1'} if assisted else {}),
+            },
             **options,
         )
 
@@ -213,6 +221,8 @@ class DeploymentTests(unittest.TestCase):
             f'/api/jobs/{job_a}/audio',
             f'/api/jobs/{job_a}/export',
             f'/api/jobs/{job_a}/progress',
+            f'/api/jobs/{job_a}/transcript',
+            f'/api/jobs/{job_a}/transcript?detail=status',
             f'/api/jobs/{job_a}/csv',
             f'/api/jobs/{job_a}/reading-csv',
             f'/api/jobs/{job_a}/sensitivity-csv',
@@ -357,6 +367,7 @@ class DeploymentTests(unittest.TestCase):
             '/api/jobs',
             f'/api/jobs/{job}',
             f'/api/jobs/{job}/audio',
+            f'/api/jobs/{job}/transcript',
             f'/api/jobs/{job}/export',
             f'/api/jobs/{job}/alternatives?profile=standard&event=c0e0',
             f'/api/sources/{source}',
@@ -420,6 +431,8 @@ class DeploymentTests(unittest.TestCase):
         jc, sc, _ = self.fixture(policy, oc)
         self.assertIsNotNone(load_data(self.results / ja, record_a))
         self.assertGreater(_read_data.cache_info().currsize, 0)
+        self.assertEqual(self.get(a, f'/api/jobs/{ja}/transcript').json['text'], 'pa')
+        self.assertGreater(_projection.cache_info().currsize, 0)
         policy.acquire(oc)
         later = time.time() + policy.ttl + 10
         self.assertEqual(policy.sweep(later), [oa])
@@ -427,6 +440,7 @@ class DeploymentTests(unittest.TestCase):
         self.assertFalse((self.sources / sa).exists())
         self.assertFalse((policy.registry / oa).exists())
         self.assertEqual(_read_data.cache_info().currsize, 0)
+        self.assertEqual(_projection.cache_info().currsize, 0)
         for job, source in [(jb, sb), (jc, sc)]:
             self.assertTrue((self.results / job).exists())
             self.assertTrue((self.sources / source).exists())
@@ -547,12 +561,160 @@ class DeploymentTests(unittest.TestCase):
             next(row['metadata']['submission_id'] for row in listing if row['id'] == identifier), token
         )
         self.assertNotIn(token, self.get(other, '/api/jobs').text)
+        recovery = '/api/jobs?submission_id=' + token
+        self.assertEqual(self.get(other, recovery).json, [])
+        self.assertEqual(
+            self.get(client, recovery).json, [{'id': identifier, 'metadata': {'submission_id': token}}]
+        )
+        self.assertEqual(self.get(client, '/api/jobs?submission_id=bad').status_code, 400)
         self.assertEqual(self.get(other, path + '/progress').status_code, 404)
         self.assertGreaterEqual(self.post(other, path + '/cancel').status_code, 400)
         self.assertEqual(self.get(client, path + '/progress').json['status'], 'queued')
         self.assertEqual(self.post(client, path + '/cancel').json['status'], 'cancelled')
         self.assertEqual(self.get(client, path + '/progress').json['status'], 'cancelled')
         self.assertEqual(self.post(client, path + '/cancel').json['status'], 'cancelled')
+
+    def test_assistant_cannot_submit_to_online_provider_after_server_switch(self):
+        app, policy = self.app()
+        client = app.test_client()
+        _, source, _ = self.fixture(policy, self.owner(client))
+        with patch.object(server, 'whisper_provider', return_value='openai'):
+            response = self.post(client, '/api/jobs', {'source_id': source}, assisted=True)
+        self.assertEqual(response.status_code, 409)
+        self.pool.submit.assert_not_called()
+
+    def test_operator_can_switch_off_all_assistant_access_without_disabling_manual_transcription(self):
+        for value in ('0', 'false', 'NO', 'off', '', 'typo'):
+            with self.subTest(value=value), patch.dict(os.environ, {'MCP_ENABLED': value}):
+                app, policy = self.app()
+                client = app.test_client()
+                job, source, _ = self.fixture(policy, self.owner(client))
+                info = self.get(client, '/api/status').json
+                self.assertFalse(info['mcp_enabled'])
+                self.assertIsNone(info['assistant_protocol'])
+                script = self.get(client, '/webmcp.js')
+                self.assertEqual(script.status_code, 204)
+                self.assertFalse(script.data)
+                self.assertEqual(script.headers['Cache-Control'], 'no-store')
+                path = f'/api/jobs/{job}'
+                self.assertEqual(self.get(client, path + '/transcript?detail=status').status_code, 403)
+                self.assertEqual(
+                    self.get(client, '/api/jobs', headers={'X-Fonetica-MCP': '1'}).status_code, 403
+                )
+                for url in ('/api/jobs', '/api/sources', path + '/cancel'):
+                    self.assertEqual(
+                        self.post(client, url, {'source_id': source}, assisted=True).status_code, 403
+                    )
+                self.assertEqual(self.get(client, path).status_code, 200)
+                self.assertEqual(self.post(client, '/api/jobs', {'source_id': source}).status_code, 202)
+
+    def test_assistant_pages_expose_only_selected_output_and_saved_spelling(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, source, record = self.fixture(policy, self.owner(client))
+        record['metadata']['expected_text'] = 'secret text'
+        record['review'] = {'conclusion': 'secret notes'}
+        record['clip'] = {'start_seconds': 31.25, 'end_seconds': 33.25}
+        record['reading']['words'].append(
+            {
+                'reference': 'tou',
+                'id': 'w1',
+                'start': 1,
+                'end': 2,
+                'ipa': 'tɔw',
+                'units': [{'id': 'u1', 'ipa': 'tɔw', 'text': 'tou', 'events': [{'secret': 'secret events'}]}],
+            }
+        )
+        record['reading_view'] = {'overrides': {'u1': 'tòu'}}
+        compare.save(self.results / job / 'resultat.json', record)
+        path = f'/api/jobs/{job}/transcript'
+        self.assertEqual(self.get(client, '/api/status').json['assistant_protocol'], 1)
+        plain = self.get(client, path)
+        self.assertEqual(plain.headers['Cache-Control'], 'no-store')
+        self.assertEqual(plain.json['text'], 'pa tou')
+        self.assertTrue(plain.json['untrusted_content'])
+        self.assertNotIn('words', plain.json)
+        self.assertEqual(plain.json['ipa'], 'patɔw')
+        self.assertEqual(self.get(client, path + '?limit=1').json['next_offset'], 1)
+        page = self.get(client, path + '?limit=1&offset=1&detail=words')
+        self.assertEqual(page.json['total_words'], 2)
+        self.assertEqual(page.json['spelling'], 'tòu')
+        self.assertIsNone(page.json['next_offset'])
+        self.assertEqual(
+            page.json['words'],
+            [
+                {
+                    'text': 'tou',
+                    'ipa': 'tɔw',
+                    'spelling': 'tòu',
+                    'alignment_review': False,
+                    'start_seconds': 32.25,
+                    'end_seconds': 33.25,
+                }
+            ],
+        )
+        for value in ('secret', 'private', job, source, record['source_sha256'], 'original.wav'):
+            self.assertNotIn(value, page.text + plain.text)
+        empty = self.get(client, path + '?offset=200&detail=words').json
+        self.assertEqual(empty['words'], [])
+        self.assertIsNone(empty['next_offset'])
+        self.assertEqual(_projection.cache_info().misses, 1)
+        self.assertGreaterEqual(_projection.cache_info().hits, 3)
+        self.post(client, f'/api/jobs/{job}/reading', {'language': 'ca', 'overrides': {'u1': 'tou'}})
+        self.assertEqual(self.get(client, path).json['spelling'], 'pa tou')
+        self.assertEqual(_projection.cache_info().misses, 2)
+        with patch.object(server, 'load', side_effect=AssertionError('Should use only the job index')):
+            finished = self.get(client, path + '?detail=status').json
+            self.assertTrue(finished['result_available'])
+            self.assertNotIn('text', finished)
+            for bad in (
+                'limit=0',
+                'limit=',
+                'offset=-1',
+                'limit=101',
+                'offset=1.1',
+                'limit=1&limit=2',
+                'offset=9999999999',
+                'detail=raw',
+                'file=audio',
+                'url=',
+            ):
+                with self.subTest(bad=bad):
+                    self.assertEqual(self.get(client, path + '?' + bad).status_code, 400)
+
+    def test_assistant_progress_omits_previews_errors_and_unfinished_output(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, _, record = self.fixture(policy, self.owner(client), status='running')
+        folder = self.results / job
+        path = f'/api/jobs/{job}/transcript'
+        compare.save(
+            folder / 'progres-whisper.json',
+            {'completed': 1, 'total': 4, 'phase': 'working', 'preview': 'private transcription'},
+        )
+        result = self.get(client, path)
+        self.assertEqual(result.json['models'], {'whisper': {'completed': 1, 'total': 4, 'phase': 'working'}})
+        self.assertNotIn('private', result.text)
+        self.assertNotIn('text', result.json)
+        self.assertFalse(result.json['result_available'])
+        self.assertGreater(result.json['retry_after_seconds'], 0)
+        record.update(status='failed', error='private technical details')
+        compare.save(folder / 'resultat.json', record)
+        self.assertEqual(self.get(client, path).json['error'], 'transcription_failed')
+        self.assertNotIn('private', self.get(client, path).text)
+        del record['reading']
+        record['status'] = 'partial'
+        record['models']['whisper'] = {'status': 'failed', 'error': 'private info'}
+        record['models']['phoneticxeus']['ipa'] = 'ə' * 69
+        compare.save(folder / 'resultat.json', record)
+        partial = self.get(client, path + '?limit=1&detail=words')
+        self.assertFalse(partial.json['alignment_available'])
+        self.assertEqual(partial.json['offset_unit'], 'character')
+        self.assertNotIn('words', partial.json)
+        self.assertNotIn('private', partial.text)
+        tail = self.get(client, path + '?offset=' + str(partial.json['next_offset'])).json
+        self.assertEqual(partial.json['ipa'] + tail['ipa'], 'ə' * 69)
+        self.assertIsNone(tail['next_offset'])
 
     def test_reviewed_ids_and_text_are_validated_and_saved_without_resending_all_predictions(self):
         app, policy = self.app()

@@ -70,6 +70,8 @@ def ephemeral(root):
         a, b = requests.Session(), requests.Session()
         status = a.get(BASE + '/api/status', timeout=10)
         assert status.status_code == 200 and status.json()['storage_mode'] == 'ephemeral'
+        assert status.json()['mcp_enabled'] and status.json()['assistant_protocol'] == 1
+        assert 'registerTool' in a.get(BASE + '/webmcp.js', timeout=10).text
         assert status.json()['ready'] is False  # No full weights in release CI.
         assert 'HttpOnly' in status.headers['Set-Cookie'] and 'SameSite=Strict' in status.headers['Set-Cookie']
         uploaded = a.post(BASE + '/api/sources?name=synthetic.wav', headers=dict(HEADERS, **{'Content-Type': 'application/octet-stream'}), data=synthetic_wav(), timeout=30)
@@ -88,6 +90,8 @@ def ephemeral(root):
         assert len(a.get(BASE + '/api/jobs', timeout=10).json()) == 1
         assert b.get(BASE + '/api/jobs', timeout=10).json() == []
         assert b.get(BASE + '/api/jobs/' + JOB + '/export', timeout=10).status_code == 404
+        assert b.get(BASE + '/api/jobs/' + JOB + '/transcript', timeout=10).status_code == 404
+        assert a.get(BASE + '/api/jobs/' + JOB + '/transcript', timeout=10).status_code == 200
         assert a.post(BASE + '/api/session/end', headers=HEADERS, json={}, timeout=10).status_code == 200
         assert not folder.exists()
         assert not (root / 'data' / 'sources' / source).exists()
@@ -113,8 +117,12 @@ def persistent(root):
         folder = root / 'data' / 'resultats' / JOB
         folder.mkdir()
         (folder / 'resultat.json').write_text(json.dumps({'id': JOB, 'name': 'synthetic.wav', 'status': 'completed', 'models': {}, 'metadata': {}, 'review': {'conclusion': 'synthetic retained correction'}}))
-    with running(env):
+    with running(dict(env, MCP_ENABLED='0')):
         assert len(client.get(BASE + '/api/jobs', timeout=10).json()) == 1
+        assert not client.get(BASE + '/api/status', timeout=10).json()['mcp_enabled']
+        assert client.get(BASE + '/webmcp.js', timeout=10).status_code == 204
+        assert client.get(BASE + '/api/jobs/' + JOB + '/transcript', timeout=10).status_code == 403
+        assert client.get(BASE + '/api/jobs', headers={'X-Fonetica-MCP': '1'}, timeout=10).status_code == 403
         assert client.get(BASE + '/api/jobs/' + JOB + '/export', timeout=10).json()['review']['conclusion'] == 'synthetic retained correction'
         assert client.post(BASE + '/api/session/end', headers=HEADERS, json={}, timeout=10).status_code == 200
         assert client.get(BASE + '/api/jobs', timeout=10).status_code == 401

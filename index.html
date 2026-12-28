@@ -17,6 +17,7 @@
     <script src="/reading.js" defer></script>
     <script src="/player.js" defer></script>
     <script src="/recorder.js" defer></script>
+    <script src="/webmcp.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
@@ -46,6 +47,10 @@
           <path d="M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 18l3-7h16l-3 9H5a2 2 0 0 1-2-2Z" />
         </symbol>
         <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v5l3 2" /></symbol>
+        <symbol id="i-assistant" viewBox="0 0 24 24">
+          <path d="M12 3v4m-2-4h4M4 13H2m20 0h-2M9 12v2m6-2v2" />
+          <path d="M4 11a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v4a4 4 0 0 1-4 4H9l-5 3Z" />
+        </symbol>
         <symbol id="i-help" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="9.5" />
           <path d="M9.3 9a2.8 2.8 0 1 1 4.1 2.5c-1.1.7-1.4 1.1-1.4 2.5m0 3h.01" />
@@ -126,6 +131,17 @@
             <svg class="icon" aria-hidden="true"><use href="#i-history"></use></svg><span>Historial</span
             ><span id="running-dot" hidden></span>
           </button>
+          <button
+            id="assistant-button"
+            class="quiet-button"
+            aria-label="Assistents"
+            title="Assistents"
+            aria-haspopup="dialog"
+            aria-controls="assistant-dialog"
+            hidden
+          >
+            <svg class="icon" aria-hidden="true"><use href="#i-assistant"></use></svg><span>Assistents</span>
+          </button>
           <button id="help-button" class="quiet-button" aria-label="Ajuda">
             <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg><span>Ajuda</span>
           </button>
@@ -168,6 +184,14 @@
           L’AFI es calcula al servidor.
         </p>
       </div>
+      <aside class="notice" id="assistant-active" aria-label="Accés de l’assistent" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-assistant"></use></svg>
+        <div>
+          <strong id="assistant-scope"></strong>
+          <p id="assistant-activity" role="status"></p>
+        </div>
+        <button id="assistant-stop" class="secondary-button">Retira l’accés</button>
+      </aside>
       <section class="audio-card" id="audio-card" aria-label="Àudio de treball">
         <input
           id="audio-file"
@@ -683,6 +707,51 @@
           Puntuacions internes sense calibratge clínic; no són percentatges de correcció.
         </p>
       </details>
+    </dialog>
+
+    <dialog id="assistant-dialog" aria-labelledby="assistant-title">
+      <div class="dialog-heading">
+        <div>
+          <div class="eyebrow">WebMCP</div>
+          <h2 id="assistant-title">Assistents del navegador</h2>
+        </div>
+        <button class="circle-button" data-close="assistant-dialog" aria-label="Tanca els assistents">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg>
+        </button>
+      </div>
+      <p id="assistant-info" role="status"></p>
+      <p class="small-note" id="assistant-browser-tip" hidden>
+        Si fas servir Chrome, cerca «WebMCP» a <code>chrome://flags</code>. Si hi apareix l’opció de prova,
+        activa-la, reinicia el navegador i torna a obrir Fonètica.
+      </p>
+      <div id="assistant-clip" class="notice" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-wave"></use></svg>
+        <div>
+          <strong id="assistant-name"></strong>
+          <p id="assistant-range"></p>
+        </div>
+      </div>
+      <div id="assistant-permissions" hidden>
+        <p id="assistant-actions"></p>
+        <p class="small-note">
+          L’assistent pot enviar el text al seu proveïdor. Aquestes eines no li donen l’àudio, l’historial ni
+          el micròfon. L’accés s’acaba quan canvies el fragment, l’àudio o la llengua, o recarregues la
+          pàgina.
+        </p>
+      </div>
+      <details id="assistant-guide">
+        <summary>Guia i altres maneres de connectar-se</summary>
+        <p class="small-note">
+          El connector opcional permet treballar amb una carpeta d’àudios sense obrir aquesta pestanya.
+          Consulta la
+          <a href="/ASSISTENTS.md" target="_blank" rel="noopener noreferrer">guia de WebMCP i MCP</a>.
+        </p>
+      </details>
+      <div class="dialog-footer">
+        <button class="quiet-button" data-close="assistant-dialog">Tanca</button>
+        <button class="primary-button" id="assistant-allow" hidden>Permet l’accés</button>
+        <button class="secondary-button" id="assistant-revoke" hidden>Retira l’accés</button>
+      </div>
     </dialog>
 
     <dialog id="help-dialog" aria-labelledby="help-title">

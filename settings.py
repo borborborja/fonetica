@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-APP_VERSION = '1.1.0'
+APP_VERSION = '1.2.0'
 ROOT = Path(__file__).resolve().parent
 RUNTIME = Path(os.environ.get('PROVA_FONETICA_RUNTIME', ROOT / 'work' / 'prova-fonetica'))
 APP_MODE = os.environ.get('PROVA_FONETICA_MODE', 'local')

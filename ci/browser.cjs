@@ -67,6 +67,19 @@ async function main() {
     await page.goto(base.href);
     await el('use-sample').waitFor({ state: 'visible' });
     await noOverflow();
+    if (status.mcp_enabled) {
+      await click('assistant-button');
+      await el('assistant-dialog').waitFor({ state: 'visible' });
+      assert(await el('assistant-allow').isHidden());
+      assert(!(await el('assistant-info').textContent()).includes('undefined'));
+      if (await page.evaluate(() => !document.modelContext?.registerTool)) {
+        assert(await el('assistant-guide').evaluate((node) => node.open));
+      }
+      await noOverflow();
+      await page.keyboard.press('Escape');
+    } else {
+      assert(await el('assistant-button').isHidden());
+    }
     await click('help-button');
     await el('help-dialog').waitFor({ state: 'visible' });
     await page.keyboard.press('Escape');

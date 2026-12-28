@@ -2,7 +2,7 @@
 
 Transcriu la parla en català i castellà, escolta-la frase a frase i compara el text amb l’alfabet fonètic internacional (AFI). PhoneticXeus proposa els sons i Whisper aporta les paraules de suport. Les correccions es desen separades de l’AFI original.
 
-[Descarrega la versió pública](https://github.com/borborborja/fonetica/releases/latest) · [Guia d’ús](LLEGEIX-ME.md) · [Servidor Docker](DESPLEGAMENT.md) · [Proves i rendiment](VALIDACIO.md)
+[Descarrega la versió pública](https://github.com/borborborja/fonetica/releases/latest) · [Guia d’ús](LLEGEIX-ME.md) · [Servidor Docker](DESPLEGAMENT.md) · [Assistents](ASSISTENTS.md) · [Proves i rendiment](VALIDACIO.md)
 
 ![Pantalla inicial de Fonètica amb les opcions de carregar un fitxer, enregistrar la veu o provar un exemple](docs/inici.png)
 
@@ -26,7 +26,15 @@ Obre [Fonètica a localhost](http://localhost:8765), tria la llengua, prem **Car
 
 En el primer inici es descarreguen uns 2,8 GB de models. La pàgina permet carregar l’àudio i preparar la selecció mentre mostra el progrés. Els inicis posteriors reutilitzen els fitxers. Si el directori de dades pertany a un altre usuari, adapta `UID`, `GID` i els permisos seguint la [guia de desplegament](DESPLEGAMENT.md).
 
-## Novetats de la versió 1.1.0
+## Assistents a la versió 1.2.0
+
+Amb **WebMCP**, pots demanar a un assistent del navegador que treballi amb un fragment. Tria l’àudio i els límits, obre **Assistents** i prem **Permet l’accés**. Si ja hi ha una transcripció, l’assistent només pot consultar-la. Pots retirar el permís en qualsevol moment. Cal un navegador i un assistent compatibles amb WebMCP experimental.
+
+El **connector MCP opcional** del directori `mcp_bridge` serveix per a clients locals que treballen amb una carpeta d’àudios. Admet stdio i Streamable HTTP local amb credencial. Reutilitza el servidor de CPU i no necessita una segona còpia dels models.
+
+Els assistents només poden iniciar tasques amb Whisper local. El seu proveïdor pot rebre el text, l’AFI, les grafies desades i els temps. Per desactivar totes dues integracions, posa **`MCP_ENABLED=0`** al fitxer `.env` amb el Compose actualitzat. Consulta la [guia de permisos, configuració i exemples](ASSISTENTS.md).
+
+## Transcripció i revisió
 
 - **Espera més curta en CPU.** Docker utilitza [faster-whisper](https://github.com/SYSTRAN/faster-whisper) per a `tiny`, `base` i `small`. El servidor reparteix els fils disponibles i manté els models carregats quan hi ha prou memòria.
 - **Seguiment i recuperació.** Consulta la cua, el progrés de cada model i l’últim bloc transcrit. Pots aturar una tasca, canviar d’àudio o reprendre la consulta des de l’historial si perds la connexió.

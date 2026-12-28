@@ -1,6 +1,6 @@
 # Fonètica en un servidor Docker amb CPU
 
-La imatge pública és `ghcr.io/borborborja/fonetica` per a Linux amd64. Cada publicació ofereix etiquetes com `v1.1.0`, `1.1.0` i `latest`. Per repetir una instal·lació, fes servir l’etiqueta de versió o el digest del fitxer `IMAGE-DIGEST.txt` de la [publicació](https://github.com/borborborja/fonetica/releases/latest).
+La imatge pública és `ghcr.io/borborborja/fonetica` per a Linux amd64. Cada publicació ofereix etiquetes com `v1.2.0`, `1.2.0` i `latest`. Per repetir una instal·lació, fes servir l’etiqueta de versió o el digest del fitxer `IMAGE-DIGEST.txt` de la [publicació](https://github.com/borborborja/fonetica/releases/latest).
 
 ## Primera instal·lació
 
@@ -67,6 +67,14 @@ En mode automàtic, el servidor considera l’afinitat de CPU, la quota de cgrou
 Si el servidor es queda sense memòria, prova `CPU_MODE=serial`, redueix els fragments o fes servir el model multilingüe `base`. Canviar el model o el motor pot canviar el text, l’alineació i l’escriptura assistida. Per conservar PyTorch selecciona `WHISPER_ENGINE=original`. L’opció explícita `faster-whisper` admet els tres models multilingües petits de la taula.
 
 El servidor atén una transcripció cada vegada. Els dos models d’una mateixa tasca poden compartir CPU. S’admeten quatre tasques en espera i dues càrregues d’àudio simultànies. El mode temporal limita cada sessió a dues tasques actives. Una petició d’OpenAI no es repeteix automàticament si falla.
+
+## Activar o desactivar els assistents
+
+Per desactivar WebMCP i el connector extern a qualsevol dels dos perfils, afegeix `MCP_ENABLED=0` al fitxer `.env`. Utilitza el `compose.yaml` de la versió 1.2.0 o posterior. Si tens un Compose propi, inclou `MCP_ENABLED: "${MCP_ENABLED-1}"` a l’entorn del servei. **Exporta les sessions temporals abans del canvi**, aplica’l amb `docker compose up -d` i recarrega les pestanyes. El camp `mcp_enabled` de `/api/status` ha de valer `false`.
+
+El valor inicial `MCP_ENABLED=1` permet oferir el control **Assistents**. Per compartir dades via WebMCP cal autoritzar cada selecció al navegador. L’ús manual de l’aplicació i l’API ordinària continuen disponibles amb tots dos valors.
+
+La imatge de CPU incorpora WebMCP. El connector MCP per a fitxers s’instal·la per separat a l’equip del client i només admet Whisper local. El contenidor no obre ports addicionals. Consulta la [guia d’assistents](ASSISTENTS.md) abans d’habilitar l’accés a dades sensibles.
 
 ## Accés i privacitat
 
@@ -136,7 +144,7 @@ Aquest flux utilitza les [marques de temps de paraula](https://developers.openai
 
 1. Exporta el que necessitis del perfil temporal o protegeix les dades persistents. Conserva el fitxer `.env` actual.
 2. Actualitza `compose.yaml` amb el de la publicació. Si has clonat el repositori, pots fer `git pull --ff-only`. Revisa les variables noves a `.env.example` sense substituir les teves credencials.
-3. Per fixar aquesta versió indica `FONETICA_IMAGE=ghcr.io/borborborja/fonetica:v1.1.0`. Si vens de la 1.0.1, el mode automàtic pot descarregar uns 486 MB addicionals per a Whisper small. Pots evitar aquesta descàrrega amb `WHISPER_ENGINE=original`.
+3. Per fixar aquesta versió indica `FONETICA_IMAGE=ghcr.io/borborborja/fonetica:v1.2.0`. Si vens de la 1.0.1, el mode automàtic pot descarregar uns 486 MB addicionals per a Whisper small. Pots evitar aquesta descàrrega amb `WHISPER_ENGINE=original`.
 4. Valida la configuració, actualitza el contenidor i comprova una mostra.
 
 ```sh

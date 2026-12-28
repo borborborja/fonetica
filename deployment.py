@@ -117,10 +117,12 @@ class SessionStore:
         for folder in list(self.folders(owner)):
             shutil.rmtree(folder)
         (self.registry / owner).unlink(missing_ok=True)
-        # The decoder cache can otherwise retain deleted phonetic predictions.
+        # Neither compact transcripts nor decoder predictions may outlive a deleted session.
         from sensitivity import _read_data
+        from tool_results import _projection
 
         _read_data.cache_clear()
+        _projection.cache_clear()
 
     def sweep(self, now=None):
         if self.mode != 'ephemeral':
