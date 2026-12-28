@@ -6,7 +6,9 @@ Amb **Chromium 156** i les opcions de prova de WebMCP, s’han invocat les eines
 
 El client oficial de l’SDK de Python ha executat el connector per **stdio i Streamable HTTP** en local. Les proves inclouen una transcripció real amb veu sintètica, pàgines amb temps de l’original, l’aïllament entre processos, el rebuig de connexions sense credencial i els controls d’origen i d’amfitrió. La prova d’un servidor configurat amb Whisper en línia simula la configuració i no envia veu a cap proveïdor.
 
-Amb una mostra sintètica de 100 segons, el contenidor de 4 CPU i 8 GiB ha produït 248 paraules. En consultar el resultat en set pàgines de fins a 40 paraules, el text i l’AFI concatenats han coincidit amb la lectura completa. Sense compressió HTTP, el conjunt de pàgines de text, grafies i AFI ha ocupat 5.842 bytes. Amb temps i detall de cada paraula ha ocupat 35.603 bytes. La consulta d’estat final ha ocupat 102 bytes. La primera pàgina ha necessitat 16,2 ms i la mediana de les sis següents ha estat de 2,2 ms a la interfície local amb la memòria cau activa. Aquestes mesures corresponen a la lectura del resultat ja calculat.
+Amb una mostra sintètica de 100 segons, el contenidor de 4 CPU i 8 GiB ha produït 248 paraules. En consultar el resultat en set pàgines de fins a 40 paraules, el text i l’AFI concatenats han coincidit amb la lectura completa. Sense compressió HTTP, el conjunt de pàgines de text, grafies i AFI ha ocupat 5.842 bytes. Amb temps i detall de cada paraula ha ocupat uns 36 kB. La consulta d’estat final ha ocupat 102 bytes. La primera pàgina ha necessitat 16,2 ms i la mediana de les sis següents ha estat de 2,2 ms a la interfície local amb la memòria cau activa. Aquestes mesures corresponen a la lectura del resultat ja calculat.
+
+En una prova amb tres peticions per a dos fragments diferents del mateix WAV, el connector ha fet una sola càrrega i dues transcripcions. S’ha comprovat que totes les marques de temps retornades quedin dins dels límits del fragment, fins i tot si l’última finestra del model acaba uns mil·lisegons més tard.
 
 Per repetir-les, utilitza una instància temporal de prova amb Whisper local, Playwright instal·lat com s’indica més avall i un fitxer curt de veu sintètica. Ajusta la ruta de l’àudio.
 
@@ -49,7 +51,7 @@ L’ordre genera fitxers en un directori temporal, mesura quatre peticions curte
 
 ## Proves automatitzades
 
-La versió 1.2.0 té 90 proves Python del servidor, 6 proves independents del connector i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització. També es comprova el límit de memòria de lectura de les ones, l’aturada d’un descodificador bloquejat i la separació entre la memòria cau de la interfície i les dades privades.
+La versió 1.2.0 té 91 proves Python del servidor, 6 proves independents del connector i 15 proves JavaScript. Les proves de l’API d’OpenAI simulen les respostes i bloquegen les connexions reals. Les proves d’instal·lació inclouen respostes parcials, empremtes incorrectes i la recuperació de descàrregues. Les proves dels processos simulen cancel·lacions, avaries, temps d’espera excedits, alliberament de memòria i reutilització. També es comprova el límit de memòria de lectura de les ones, l’aturada d’un descodificador bloquejat i la separació entre la memòria cau de la interfície i les dades privades.
 
 Per executar les proves sobre la imatge des de l’arrel del repositori, fes servir aquestes ordres.
 

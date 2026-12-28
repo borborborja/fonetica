@@ -682,6 +682,21 @@ class DeploymentTests(unittest.TestCase):
                 with self.subTest(bad=bad):
                     self.assertEqual(self.get(client, path + '?' + bad).status_code, 400)
 
+    def test_assistant_word_times_stay_within_the_original_selection(self):
+        app, policy = self.app()
+        client = app.test_client()
+        job, _, record = self.fixture(policy, self.owner(client))
+        record['clip'] = {'start_seconds': 46.4, 'end_seconds': 51.25}
+        record['reading']['words'][0].update(start=-0.02, end=4.88)
+        path = self.results / job / 'resultat.json'
+        compare.save(path, record)
+        page = self.get(client, f'/api/jobs/{job}/transcript?detail=words').json
+        word = page['words'][0]
+        self.assertEqual((word['start_seconds'], word['end_seconds']), (46.4, 51.25))
+        self.assertTrue(word['alignment_review'])
+        self.assertEqual(word['ipa'], 'pa')
+        self.assertEqual(compare.load(path)['reading']['words'][0]['end'], 4.88)
+
     def test_assistant_progress_omits_previews_errors_and_unfinished_output(self):
         app, policy = self.app()
         client = app.test_client()

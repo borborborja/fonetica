@@ -90,7 +90,12 @@ async def check_stdio(arguments):
             tail = await call(client, 'result', job=job, offset=page['next_offset'])
             assert tail['text'] and tail['next_offset'] is None
             phones += tail['ipa']
-        assert phones and phones == (await call(client, 'result', job=job))['ipa']
+        whole = await call(client, 'result', job=job, detail='words')
+        assert phones and phones == whole['ipa']
+        assert all(
+            whole['start_seconds'] <= word['start_seconds'] <= word['end_seconds'] <= whole['end_seconds']
+            for word in whole['words']
+        )
         print('MCP stdio OK · discovery, consent boundary, CPU transcription, deduplication and timing')
         return job
 

@@ -56,16 +56,25 @@ def job_status(record, progress):
     return result
 
 
-def _word(word, overrides, start):
+def _word(word, overrides, start, end):
     units = word.get('units', [])
     spelling = ''.join(overrides.get(unit['id'], unit.get('text', '')) for unit in units)
+    ipa = word['ipa'] if 'ipa' in word else ''.join(unit.get('ipa', '') for unit in units)
+    # Model frames can extend slightly beyond the audio. Bound the suggested
+    # timing on the original timeline without changing the saved predictions.
+    raw_start, raw_end = round(start + word['start'], 6), round(start + word['end'], 6)
+    begin = max(start, min(end, raw_start))
+    finish = max(begin, min(end, raw_end))
     return {
-        'start_seconds': round(start + word['start'], 4),
-        'end_seconds': round(start + word['end'], 4),
+        'start_seconds': begin,
+        'end_seconds': finish,
         'text': word.get('reference', ''),
-        'ipa': word['ipa'] if 'ipa' in word else ''.join(unit.get('ipa', '') for unit in units),
+        'ipa': ipa,
         'spelling': spelling if units else word.get('text', ''),
-        'alignment_review': bool(word.get('alignment_review')),
+        'alignment_review': bool(word.get('alignment_review'))
+        or not ipa
+        or begin != raw_start
+        or finish != raw_end,
     }
 
 
@@ -84,7 +93,11 @@ def _projection(path, stamp):
         return state, (), text, ipa
     overrides = record.get('reading_view', {}).get('overrides', {})
     state['spelling_language'] = record['reading'].get('language', state['language'])
-    compact = tuple(_word(word, overrides, state['start_seconds']) for word in words)
+    start = state['start_seconds']
+    end = state['end_seconds']
+    if end is None:
+        end = start + record.get('audio', {}).get('duration_seconds', float('inf'))
+    compact = tuple(_word(word, overrides, start, end) for word in words)
     return state, compact, '', ''
 
 
