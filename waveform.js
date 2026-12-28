@@ -39,17 +39,23 @@ window.WaveEditor = (() => {
     marker.hidden = t === null || t < viewStart || t > viewEnd || viewEnd <= viewStart;
     if (!marker.hidden) marker.style.left = (100 * (t - viewStart)) / (viewEnd - viewStart) + '%';
   }
-  function changed() {
-    scheduleDraw();
-    window.WaveEditor.onRangeChange?.({ start, end, duration: end - start });
-  }
-  function setRange(a, b) {
+  function setRange(a, b, follow = null) {
     if (!source) return;
     start = clamp(a, 0, source.duration - minDuration);
     end = clamp(b, start + minDuration, source.duration);
     position(null);
     fields();
-    changed();
+    // Pan before updating visibility. Even briefly hiding the focused slider
+    // would lose keyboard focus when Home or End moves it beyond the viewport.
+    const active = follow === 'handle-start' ? start : follow === 'handle-end' ? end : null;
+    if (active !== null && (active < viewStart || active > viewEnd)) {
+      const half = (viewEnd - viewStart) / 2;
+      setView(active - half, active + half);
+    } else {
+      updateHandles();
+      scheduleDraw();
+    }
+    window.WaveEditor.onRangeChange?.({ start, end, duration: end - start });
   }
   function fields() {
     for (const [id, t] of [
@@ -60,6 +66,26 @@ window.WaveEditor = (() => {
       if (document.activeElement !== $(id)) $(id).value = displayed[id];
     }
     $('selection-caption').textContent = clock(end - start, true) + ' seleccionats';
+  }
+  // Keyboard focus and accessibility values must match the new selection
+  // immediately, even before the next animation frame redraws the canvas.
+  function updateHandles() {
+    const span = viewEnd - viewStart;
+    const percent = (t) => clamp(((t - viewStart) / span) * 100, 0, 100);
+    $('selection-shade').style.left = percent(start) + '%';
+    $('selection-shade').style.width = percent(end) - percent(start) + '%';
+    for (const [id, t, min, max] of [
+      ['handle-start', start, 0, end - minDuration],
+      ['handle-end', end, start + minDuration, source.duration],
+    ]) {
+      const handle = $(id);
+      handle.hidden = t < viewStart - 0.001 || t > viewEnd + 0.001;
+      handle.style.left = percent(t) + '%';
+      handle.setAttribute('aria-valuenow', t.toFixed(2));
+      handle.setAttribute('aria-valuemin', min.toFixed(2));
+      handle.setAttribute('aria-valuemax', max.toFixed(2));
+      handle.setAttribute('aria-valuetext', clock(t, true));
+    }
   }
   function scheduleDraw() {
     if (!frame)
@@ -104,21 +130,6 @@ window.WaveEditor = (() => {
       else ctx.rect(x, (h - bar) / 2, stride * 0.65, bar);
       ctx.fill();
     }
-    const percent = (t) => clamp(((t - viewStart) / span) * 100, 0, 100);
-    $('selection-shade').style.left = percent(start) + '%';
-    $('selection-shade').style.width = percent(end) - percent(start) + '%';
-    for (const [id, t, min, max] of [
-      ['handle-start', start, 0, end - minDuration],
-      ['handle-end', end, start + minDuration, source.duration],
-    ]) {
-      const handle = $(id);
-      handle.hidden = t < viewStart - 0.001 || t > viewEnd + 0.001;
-      handle.style.left = percent(t) + '%';
-      handle.setAttribute('aria-valuenow', t.toFixed(2));
-      handle.setAttribute('aria-valuemin', min.toFixed(2));
-      handle.setAttribute('aria-valuemax', max.toFixed(2));
-      handle.setAttribute('aria-valuetext', clock(t, true));
-    }
     const ruler = $('wave-ruler');
     for (let i = 0; i < 5; i++) {
       if (!ruler.children[i]) ruler.append(document.createElement('span'));
@@ -162,6 +173,7 @@ window.WaveEditor = (() => {
     const span = clamp(b - a, Math.min(1, source.duration), source.duration);
     viewStart = clamp(a, 0, source.duration - span);
     viewEnd = Math.min(source.duration, viewStart + span);
+    updateHandles();
     scheduleDraw();
     requestPeaks();
   }
@@ -193,10 +205,10 @@ window.WaveEditor = (() => {
     const handle = $(id),
       left = id === 'handle-start';
     let drag = null;
-    const move = (t) =>
+    const move = (t, follow = null) =>
       left
-        ? setRange(Math.min(t, end - minDuration), end)
-        : setRange(start, Math.max(t, start + minDuration));
+        ? setRange(Math.min(t, end - minDuration), end, follow)
+        : setRange(start, Math.max(t, start + minDuration), follow);
     handle.addEventListener('pointerdown', (e) => {
       if (!source || e.button !== 0) return;
       e.preventDefault();
@@ -220,10 +232,7 @@ window.WaveEditor = (() => {
       else if (e.key === 'End') t = source.duration;
       else return;
       e.preventDefault();
-      move(t);
-      const active = left ? start : end,
-        span = viewEnd - viewStart;
-      if (active < viewStart || active > viewEnd) setView(active - span / 2, active + span / 2);
+      move(t, id);
     });
   }
   $('wave-canvas').addEventListener('pointerdown', (e) => {

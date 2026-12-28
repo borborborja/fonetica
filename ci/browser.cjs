@@ -87,12 +87,30 @@ async function main() {
     await el('wave-workspace').waitFor({ state: 'visible' });
     await noOverflow();
     await click('zoom-in');
+    await el('handle-start').waitFor({ state: 'hidden' });
+    // A keyboard user can focus the start handle in the same event loop
+    // turn as the zoom reset, before the next canvas animation frame.
+    const restored = await el('select-all').evaluate((button) => {
+      button.click();
+      const handle = document.getElementById('handle-start');
+      handle.focus();
+      return !handle.hidden && document.activeElement === handle;
+    });
+    assert(restored, 'Resetting the zoom must immediately restore keyboard access to the handles');
+    const midpoint = await page.evaluate(() => (window.WaveEditor.source().duration / 2).toFixed(2));
+    await el('range-start').fill(midpoint);
+    await el('range-start').press('Enter');
+    await click('zoom-in');
+    await el('handle-start').press('Home');
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await el('range-start').inputValue(), '00:00.1', 'Keep keyboard focus while panning');
     await click('select-all');
     await el('range-start').fill('0,2');
     await el('range-start').press('Enter');
     assert.equal(await el('range-start').inputValue(), '00:00.2');
     await el('handle-start').press('ArrowRight');
     assert.equal(await el('range-start').inputValue(), '00:00.3');
+    assert.equal(await el('handle-start').getAttribute('aria-valuenow'), '0.30');
     await click('global-play');
     await page.waitForFunction(() => !document.getElementById('source-player').paused);
     await click('global-play');
